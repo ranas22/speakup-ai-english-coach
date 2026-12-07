@@ -109,7 +109,7 @@ function switchView(viewName) {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   $(`view-${viewName}`).classList.add('active');
 
-  const isFullscreen = viewName === 'call' || viewName === 'chat-thread' || viewName === 'lesson-player' || viewName === 'beginner-hub';
+  const isFullscreen = viewName === 'call' || viewName === 'chat-thread' || viewName === 'lesson-player' || viewName === 'lessons-hub' || viewName === 'beginner-hub';
   $('bottomNav').classList.toggle('hidden', isFullscreen);
   document.querySelector('.topbar').classList.toggle('hidden', isFullscreen);
 
@@ -804,7 +804,7 @@ async function bootstrap() {
     switchView,
     onProgressUpdated: loadDashboard,
     onJumpToLessons: () => {
-      $('lessonsModulesContainer')?.scrollIntoView({ behavior: 'smooth' });
+      lessonsController.openLessonsHub();
     }
   });
 

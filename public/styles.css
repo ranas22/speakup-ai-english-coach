@@ -941,3 +941,48 @@ body.dark-theme .syl-pill { background: #1b2742; color: #e2e8f0; }
 body.dark-theme .wb-slot { background: rgba(99, 102, 241, 0.15); color: #c7d2fe; }
 body.dark-theme .tc-call-pill { background: rgba(16, 185, 129, 0.18); color: #34d399; }
 body.dark-theme .call-screen { background: #0b1120; }
+
+/* ============================================================================
+   PREMIUM START LESSONS ENTRY CARD & DEDICATED LESSONS HUB
+   ============================================================================ */
+.start-lessons-card {
+  background: linear-gradient(135deg, #eef2ff 0%, #f5f3ff 60%, #fdf2f8 100%);
+  border: 1.5px solid #c7d2fe; border-radius: 18px; padding: 16px;
+  cursor: pointer; display: flex; flex-direction: column; gap: 6px; box-shadow: var(--shadow);
+}
+.start-lessons-card h3 { font-size: 16.5px; font-weight: 800; color: var(--text); }
+.start-lessons-card p { font-size: 12.5px; color: #475569; line-height: 1.4; }
+.sl-bar-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 11.5px; font-weight: 800; color: var(--primary); }
+.sl-cta { font-size: 13px; font-weight: 800; color: var(--primary); margin-top: 2px; }
+
+.lh-hero {
+  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 65%, #db2777 100%);
+  color: #fff; border-radius: 20px; padding: 18px;
+  box-shadow: 0 12px 28px rgba(79, 70, 229, 0.25);
+}
+.lh-hero-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.lh-hero h2 { font-size: 18px; font-weight: 800; margin-bottom: 4px; }
+.lh-hero p { font-size: 12.5px; opacity: 0.92; margin-bottom: 12px; }
+
+.mod-num-pill {
+  display: inline-block; font-size: 9.5px; font-weight: 800; letter-spacing: 0.5px;
+  padding: 2px 7px; border-radius: 999px; margin-bottom: 3px;
+}
+.les-lock-pill {
+  font-size: 11px; font-weight: 700; color: var(--muted);
+  background: var(--bg); padding: 4px 9px; border-radius: 999px; white-space: nowrap;
+}
+.les-start-pill {
+  font-size: 11.5px; font-weight: 800; color: #fff; background: var(--primary);
+  padding: 5px 11px; border-radius: 999px; white-space: nowrap;
+}
+.les-done-pill {
+  font-size: 11px; font-weight: 800; color: #166534; background: #dcfce7;
+  padding: 5px 10px; border-radius: 999px; white-space: nowrap;
+}
+
+body.dark-theme .start-lessons-card {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.2), rgba(139, 92, 246, 0.16));
+  border-color: rgba(129, 140, 248, 0.4);
+}
+body.dark-theme .start-lessons-card p { color: #cbd5e1; }

@@ -76,101 +76,129 @@ export function createLessonsController({ showToast, speakText, switchView, onPr
     }
   }
 
+  let cachedModulesData = null;
+
   // ==========================================================================
-  // 1. RENDER MODULES & LESSON CARDS ON HOME TAB
+  // 1. COMPACT "START LESSONS" ENTRY CARD ON HOME + DEDICATED LESSONS HUB
   // ==========================================================================
   async function loadModulesList() {
     const container = $('lessonsModulesContainer');
     if (!container) return;
     try {
       const data = await api.getLessonModules();
-      const { totalXp, completedLessons, totalLessons, recommendedLesson, modules } = data;
+      cachedModulesData = data;
+      const { totalXp, completedLessons, totalLessons, recommendedLesson } = data;
+      const pct = totalLessons ? Math.round((completedLessons / totalLessons) * 100) : 0;
 
-      let html = `
-        <div class="lesson-summary-strip">
-          <div>
-            <strong>📚 Structured Speaking Path</strong>
-            <div class="muted">${completedLessons}/${totalLessons} lessons completed</div>
+      container.innerHTML = `
+        <div class="start-lessons-card" id="openLessonsHubBtn">
+          <div class="rec-top">
+            <span class="rec-badge">📚 START LESSONS</span>
+            <span class="xp-pill">⭐ ${totalXp} XP</span>
           </div>
-          <span class="xp-pill">⭐ ${totalXp} XP</span>
+          <h3>Structured Speaking Path (5 Modules)</h3>
+          <p>${recommendedLesson ? `Next up: <strong>${escapeHtml(recommendedLesson.title)}</strong> (${recommendedLesson.duration_minutes}m)` : 'All 15 bite-sized guided lessons unlocked!'}</p>
+          <div class="sl-bar-row">
+            <div class="mod-bar"><div class="mod-bar-fill" style="width:${pct}%;background:var(--primary);"></div></div>
+            <span>${completedLessons}/${totalLessons}</span>
+          </div>
+          <div class="sl-cta">Open All 5 Modules & Lessons →</div>
         </div>
       `;
-
-      if (recommendedLesson) {
-        html += `
-          <div class="recommended-lesson-card" data-open-lesson="${recommendedLesson.id}">
-            <div class="rec-top">
-              <span class="rec-badge">✨ RECOMMENDED NEXT</span>
-              <span class="muted">⏱️ ${recommendedLesson.duration_minutes}m • +${recommendedLesson.xp_reward} XP</span>
-            </div>
-            <h4>${escapeHtml(recommendedLesson.moduleIcon)} ${escapeHtml(recommendedLesson.title)}</h4>
-            <p class="muted">${escapeHtml(recommendedLesson.description)}</p>
-            <div class="rec-cta">${recommendedLesson.status === 'in_progress' ? `Resume Stage ${recommendedLesson.currentStage}/4 →` : 'Start 4-Stage Lesson →'}</div>
-          </div>
-        `;
-      }
-
-      modules.forEach((mod, mIdx) => {
-        const pct = mod.totalCount ? Math.round((mod.completedCount / mod.totalCount) * 100) : 0;
-        html += `
-          <details class="module-accordion" ${mIdx === 0 ? 'open' : ''}>
-            <summary class="module-header">
-              <div class="mod-icon" style="background:${mod.color}18;color:${mod.color};">${mod.icon}</div>
-              <div class="mod-info">
-                <strong>${escapeHtml(mod.title)}</strong>
-                <small>${escapeHtml(mod.subtitle)}</small>
-                <div class="mod-bar-wrap">
-                  <div class="mod-bar"><div class="mod-bar-fill" style="width:${pct}%;background:${mod.color};"></div></div>
-                  <span>${mod.completedCount}/${mod.totalCount}</span>
-                </div>
-              </div>
-            </summary>
-            <div class="module-lessons-list">
-              ${mod.lessons
-                .map(l => {
-                  const statusIcon =
-                    l.status === 'completed'
-                      ? '✅'
-                      : !l.unlocked
-                      ? '🔒'
-                      : l.status === 'in_progress'
-                      ? '▶️'
-                      : '🎙️';
-                  return `
-                    <button class="lesson-row ${!l.unlocked ? 'locked' : ''} ${l.isRecommended ? 'recommended' : ''}" data-open-lesson="${l.id}" ${!l.unlocked ? 'data-locked="1"' : ''}>
-                      <span class="les-status-ico">${statusIcon}</span>
-                      <div class="les-body">
-                        <strong>${escapeHtml(l.title)}</strong>
-                        <div class="les-meta">
-                          <span class="level-badge">${escapeHtml(l.difficulty)}</span>
-                          <span>⏱️ ${l.duration_minutes}m</span>
-                          <span>+${l.xp_reward} XP</span>
-                          ${l.bestScore > 0 ? `<span class="les-score">Score: ${l.bestScore}%</span>` : ''}
-                        </div>
-                      </div>
-                      <span class="les-arrow">${l.status === 'completed' ? 'Retry' : 'Start →'}</span>
-                    </button>
-                  `;
-                })
-                .join('')}
-            </div>
-          </details>
-        `;
-      });
-
-      container.innerHTML = html;
-      container.querySelectorAll('[data-open-lesson]').forEach(el => {
-        el.onclick = () => {
-          if (el.dataset.locked === '1') {
-            showToast('Complete the previous lesson in this module to unlock! 🔒');
-            return;
-          }
-          openLessonPlayer(el.dataset.openLesson);
-        };
-      });
+      $('openLessonsHubBtn').onclick = () => openLessonsHub();
     } catch (err) {
       console.warn('loadModulesList error:', err);
     }
+  }
+
+  async function openLessonsHub() {
+    try {
+      cachedModulesData = await api.getLessonModules();
+    } catch {}
+    if (!cachedModulesData) return;
+
+    const { totalXp, completedLessons, totalLessons, recommendedLesson, modules } = cachedModulesData;
+    $('lhXpPill').textContent = `⭐ ${totalXp} XP`;
+    $('lhSubTitle').textContent = `${completedLessons}/${totalLessons} Lessons Completed`;
+
+    let html = '';
+    if (recommendedLesson) {
+      html += `
+        <div class="lh-hero">
+          <div class="lh-hero-top">
+            <span class="hero-badge">✨ RECOMMENDED NEXT</span>
+            <span style="font-size:12px;font-weight:700;">⏱️ ${recommendedLesson.duration_minutes}m • +${recommendedLesson.xp_reward} XP</span>
+          </div>
+          <h2>${escapeHtml(recommendedLesson.moduleIcon)} ${escapeHtml(recommendedLesson.title)}</h2>
+          <p>${escapeHtml(recommendedLesson.description)}</p>
+          <button class="btn-white" data-open-lesson="${recommendedLesson.id}">
+            ${recommendedLesson.status === 'in_progress' ? `▶ Resume Stage ${recommendedLesson.currentStage}/4` : '🎙️ Start 4-Stage Lesson'}
+          </button>
+        </div>
+      `;
+    }
+
+    modules.forEach((mod, mIdx) => {
+      const pct = mod.totalCount ? Math.round((mod.completedCount / mod.totalCount) * 100) : 0;
+      html += `
+        <details class="module-accordion" style="border-left:4px solid ${mod.color};" ${mIdx === 0 ? 'open' : ''}>
+          <summary class="module-header">
+            <div class="mod-icon" style="background:${mod.color}1a;color:${mod.color};">${mod.icon}</div>
+            <div class="mod-info">
+              <span class="mod-num-pill" style="background:${mod.color}18;color:${mod.color};">MODULE 0${mod.order_index}</span>
+              <strong>${escapeHtml(mod.title.replace(/^Module \d+:\s*/i, ''))}</strong>
+              <small>${escapeHtml(mod.subtitle)}</small>
+              <div class="mod-bar-wrap">
+                <div class="mod-bar"><div class="mod-bar-fill" style="width:${pct}%;background:${mod.color};"></div></div>
+                <span>${mod.completedCount}/${mod.totalCount}</span>
+              </div>
+            </div>
+          </summary>
+          <div class="module-lessons-list">
+            ${mod.lessons
+              .map(l => {
+                const statusIcon = l.status === 'completed' ? '✅' : !l.unlocked ? '🔒' : l.status === 'in_progress' ? '▶️' : '🎙️';
+                const actionPill =
+                  l.status === 'completed'
+                    ? `<span class="les-done-pill">✓ Done</span>`
+                    : !l.unlocked
+                    ? `<span class="les-lock-pill">Locked</span>`
+                    : `<span class="les-start-pill">Start →</span>`;
+                return `
+                  <button class="lesson-row ${!l.unlocked ? 'locked' : ''} ${l.isRecommended ? 'recommended' : ''}" data-open-lesson="${l.id}" ${!l.unlocked ? 'data-locked="1"' : ''}>
+                    <span class="les-status-ico">${statusIcon}</span>
+                    <div class="les-body">
+                      <strong>${escapeHtml(l.title)}</strong>
+                      <div class="les-meta">
+                        <span class="level-badge">${escapeHtml(l.difficulty)}</span>
+                        <span>⏱️ ${l.duration_minutes}m</span>
+                        <span>+${l.xp_reward} XP</span>
+                        ${l.bestScore > 0 ? `<span class="les-score">${l.bestScore}%</span>` : ''}
+                      </div>
+                    </div>
+                    ${actionPill}
+                  </button>
+                `;
+              })
+              .join('')}
+          </div>
+        </details>
+      `;
+    });
+
+    const body = $('lhBody');
+    body.innerHTML = html;
+    body.querySelectorAll('[data-open-lesson]').forEach(el => {
+      el.onclick = () => {
+        if (el.dataset.locked === '1') {
+          showToast('Complete the previous lesson in this module to unlock! 🔒');
+          return;
+        }
+        openLessonPlayer(el.dataset.openLesson);
+      };
+    });
+
+    switchView('lessons-hub');
   }
 
   // ==========================================================================
@@ -587,10 +615,14 @@ export function createLessonsController({ showToast, speakText, switchView, onPr
   }
 
   function bindEvents() {
-    $('lpBackBtn').onclick = () => {
-      stopLoudAudio();
+    $('lhBackBtn').onclick = () => {
       switchView('home');
       loadModulesList();
+    };
+
+    $('lpBackBtn').onclick = () => {
+      stopLoudAudio();
+      openLessonsHub();
     };
 
     document.querySelectorAll('#lpStepper .lp-step').forEach(el => {
@@ -604,6 +636,7 @@ export function createLessonsController({ showToast, speakText, switchView, onPr
   return {
     bindEvents,
     loadModulesList,
+    openLessonsHub,
     openLessonPlayer
   };
 }
