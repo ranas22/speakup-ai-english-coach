@@ -1,4 +1,27 @@
-// Service Worker for SpeakUp AI — Hourly Web Push & One-Tap Deep Linking
+// Service Worker for SpeakUp AI — PWA Offline Shell + Hourly Web Push & Deep Linking
+
+const CACHE_NAME = 'speakup-ai-shell-v1';
+const SHELL_ASSETS = ['/', '/styles.css', '/manifest.json', '/icon-192.png', '/icon-512.png'];
+
+self.addEventListener('install', event => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then(cache => cache.addAll(SHELL_ASSETS).catch(() => {}))
+  );
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil(self.clients.claim());
+});
+
+self.addEventListener('fetch', event => {
+  if (event.request.method !== 'GET' || event.request.url.includes('/api/') || event.request.url.includes('/socket.io/')) {
+    return;
+  }
+  event.respondWith(
+    fetch(event.request).catch(() => caches.match(event.request))
+  );
+});
 
 self.addEventListener('push', event => {
   let data = {
@@ -18,6 +41,8 @@ self.addEventListener('push', event => {
   event.waitUntil(
     self.registration.showNotification(data.title, {
       body: data.body,
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
       tag: `speakup-hourly-${data.id || Date.now()}`,
       renotify: true,
       data: { url: data.url || '/' }
