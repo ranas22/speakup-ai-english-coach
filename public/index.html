@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#4f46e5" />
+  <title>SpeakUp AI — Spoken English Coach & Verified Community</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+
+  <!-- ========================================================================
+       AUTH GATE: MOBILE NUMBER + OTP VERIFICATION
+       ======================================================================== -->
+  <div id="authGate" class="auth-gate">
+    <div class="auth-card">
+      <div class="auth-logo">🎙️</div>
+      <h1>SpeakUp AI</h1>
+      <p class="auth-sub">AI Voice English Coach • Verified Members Chat • Free Audio & Video Practice Calls</p>
+
+      <!-- Step 1: Enter Mobile -->
+      <div id="otpStepPhone">
+        <label class="field-label">Mobile Number</label>
+        <div class="phone-row">
+          <select id="countryCodeSelect" class="cc-select">
+            <option value="+91">🇮🇳 +91</option>
+            <option value="+1">🇺🇸 +1</option>
+            <option value="+44">🇬🇧 +44</option>
+            <option value="+971">🇦🇪 +971</option>
+            <option value="+61">🇦🇺 +61</option>
+          </select>
+          <input type="tel" id="mobileInput" class="input-field" placeholder="9876543210" maxlength="15" inputmode="numeric" />
+        </div>
+        <button id="requestOtpBtn" class="btn-primary full-w" style="margin-top:14px;">Continue →</button>
+        <div id="recaptcha-container"></div>
+        <p class="privacy-note">🔒 Your mobile number stays 100% private and is never shown to other members.</p>
+      </div>
+
+      <!-- Step 2: Verify 6-Digit OTP -->
+      <div id="otpStepVerify" class="hidden">
+        <div class="otp-sent-banner">
+          SMS OTP sent to <strong id="otpTargetPhone"></strong>
+          <button id="changePhoneBtn" class="link-btn">Change</button>
+        </div>
+
+        <label class="field-label" style="margin-top:12px;">Enter 6-Digit SMS OTP</label>
+        <input type="text" id="otpCodeInput" class="input-field otp-input" placeholder="• • • • • •" maxlength="6" inputmode="numeric" autocomplete="one-time-code" />
+
+        <button id="verifyOtpBtn" class="btn-primary full-w" style="margin-top:14px;">Verify & Unlock App</button>
+
+        <div class="resend-row">
+          <span id="resendCountdown" class="muted">Resend available in 45s</span>
+          <button id="resendOtpBtn" class="link-btn hidden">Resend OTP</button>
+        </div>
+      </div>
+
+      <!-- Step 3: New Member Profile Setup -->
+      <div id="otpStepProfile" class="hidden">
+        <div class="verified-pill" style="margin:0 auto 12px;">✓ Mobile Verified</div>
+        <h2 style="text-align:center;font-size:18px;margin-bottom:4px;">Set Up Your Profile</h2>
+        <p class="muted" style="text-align:center;margin-bottom:14px;">Other verified learners will see your name, level & bio—never your phone number.</p>
+
+        <label class="field-label">Display Name</label>
+        <input type="text" id="setupNameInput" class="input-field" placeholder="e.g., Rahul Sharma" maxlength="40" />
+
+        <label class="field-label" style="margin-top:10px;">English Level</label>
+        <select id="setupLevelSelect" class="input-field">
+          <option value="beginner">Beginner — Building basics & confidence</option>
+          <option value="intermediate">Intermediate — Improving fluency</option>
+          <option value="advanced">Advanced — Polishing accent & idioms</option>
+        </select>
+
+        <label class="field-label" style="margin-top:10px;">Short Bio</label>
+        <input type="text" id="setupBioInput" class="input-field" placeholder="e.g., Practicing English for job interviews!" maxlength="120" />
+
+        <button id="finishSetupBtn" class="btn-primary full-w" style="margin-top:16px;">Continue to SpeakUp AI →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       MAIN MOBILE-FIRST APP SHELL (VISIBLE AFTER OTP VERIFICATION)
+       ======================================================================== -->
+  <div id="appShell" class="app-shell hidden">
+    <!-- Top App Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo">🎙️</div>
+        <div>
+          <div class="brand-name">SpeakUp AI</div>
+          <div class="brand-sub"><span class="verified-dot">●</span> Verified Member</div>
+        </div>
+      </div>
+      <div class="topbar-stats">
+        <div class="chip-stat" title="Daily Streak">🔥 <span id="headerStreak">0</span>d</div>
+        <div class="chip-stat" title="Today's Goal">⏱️ <span id="headerTodayMin">0</span>/<span id="headerGoalMin">15</span>m</div>
+        <button id="openSettingsBtn" class="icon-circle" title="Profile & Coach Settings">⚙️</button>
+      </div>
+    </header>
+
+    <!-- ====================================================================
+         TAB 1: PRACTICE MODES (HOME)
+         ==================================================================== -->
+    <main id="view-home" class="view active">
+      <div class="scroll-content">
+        <!-- Hero Quick AI Call Banner -->
+        <section class="hero-card">
+          <div class="hero-badge">REAL-TIME VOICE AI</div>
+          <h2>Practice Speaking Without Hesitation</h2>
+          <p>Tap any topic for a live phone-style AI call with instant grammar cards & Hinglish support.</p>
+          <div class="hero-actions">
+            <button id="quickAiCallBtn" class="btn-white">📞 Start Topic AI Call</button>
+            <button id="quickChatJumpBtn" class="btn-glass">💬 Practice with Members</button>
+          </div>
+        </section>
+
+        <!-- Voice Accent & Speed Controls -->
+        <section class="panel compact-bar">
+          <div class="seg-wrap">
+            <span class="mini-lbl">Accent</span>
+            <div class="seg-control" id="accentSelector">
+              <button class="seg active" data-accent="US">US</button>
+              <button class="seg" data-accent="UK">UK</button>
+              <button class="seg" data-accent="Neutral">Neutral</button>
+            </div>
+          </div>
+          <div class="seg-wrap">
+            <span class="mini-lbl">Speed</span>
+            <div class="seg-control" id="speedSelector">
+              <button class="seg" data-speed="0.75">0.75x</button>
+              <button class="seg active" data-speed="1">1.0x</button>
+              <button class="seg" data-speed="1.25">1.25x</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Free Talk -->
+        <section class="section-block">
+          <div class="section-head">
+            <h3>💬 Free Talk</h3>
+            <span class="muted">Casual daily conversations</span>
+          </div>
+          <div class="card-grid">
+            <button class="practice-card" data-mode="free_talk" data-scenario="daily">
+              <span class="pc-emoji">☕</span><strong>Daily Life</strong><small>Routines & hobbies</small>
+            </button>
+            <button class="practice-card" data-mode="free_talk" data-scenario="movies">
+              <span class="pc-emoji">🎬</span><strong>Movies & TV</strong><small>Stories & reviews</small>
+            </button>
+            <button class="practice-card" data-mode="free_talk" data-scenario="tech">
+              <span class="pc-emoji">🤖</span><strong>Tech & AI</strong><small>Apps & future</small>
+            </button>
+            <button class="practice-card" data-mode="free_talk" data-scenario="travel">
+              <span class="pc-emoji">🌍</span><strong>Travel & News</strong><small>Trips & trends</small>
+            </button>
+          </div>
+        </section>
+
+        <!-- Roleplay Scenarios -->
+        <section class="section-block">
+          <div class="section-head">
+            <h3>🎭 Roleplay Scenarios</h3>
+            <span class="muted">Real-life simulations</span>
+          </div>
+          <div class="card-grid">
+            <button class="practice-card" data-mode="roleplay" data-scenario="job_interview">
+              <span class="pc-emoji">💼</span><strong>Job Interview</strong><small>HR & Behavioral</small>
+            </button>
+            <button class="practice-card" data-mode="roleplay" data-scenario="office_standup">
+              <span class="pc-emoji">💻</span><strong>Office Standup</strong><small>Updates & clients</small>
+            </button>
+            <button class="practice-card" data-mode="roleplay" data-scenario="travel_airport">
+              <span class="pc-emoji">✈️</span><strong>Airport Check-in</strong><small>Luggage & gates</small>
+            </button>
+            <button class="practice-card" data-mode="roleplay" data-scenario="restaurant_hotel">
+              <span class="pc-emoji">🍽️</span><strong>Restaurant</strong><small>Booking & ordering</small>
+            </button>
+            <button class="practice-card" data-mode="roleplay" data-scenario="doctor">
+              <span class="pc-emoji">🩺</span><strong>Doctor's Visit</strong><small>Symptoms & care</small>
+            </button>
+          </div>
+        </section>
+
+        <!-- Guided 5-Min Lesson & Shadowing -->
+        <section class="section-block">
+          <div class="section-head">
+            <h3>📚 5-Min Lesson & Shadowing</h3>
+            <span class="muted">Idioms & pronunciation</span>
+          </div>
+          <div class="card-grid">
+            <button class="practice-card" data-mode="guided_lesson" data-scenario="workplace_idioms">
+              <span class="pc-emoji">🏢</span><strong>Work Idioms</strong><small>3 phrases in 5m</small>
+            </button>
+            <button class="practice-card" data-mode="guided_lesson" data-scenario="daily_expressions">
+              <span class="pc-emoji">☀️</span><strong>Daily Phrases</strong><small>Natural expressions</small>
+            </button>
+            <button class="practice-card" data-mode="guided_lesson" data-scenario="confident_connectors">
+              <span class="pc-emoji">🔗</span><strong>Connectors</strong><small>Sound fluent fast</small>
+            </button>
+            <button class="practice-card accent-card" data-mode="shadowing" data-scenario="intonation">
+              <span class="pc-emoji">🎧</span><strong>Shadowing</strong><small>Repeat for rhythm</small>
+            </button>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- ====================================================================
+         TAB 2: TOPIC-WISE AI PHONE CALL DIALER
+         ==================================================================== -->
+    <main id="view-aicall" class="view">
+      <div class="scroll-content">
+        <div class="ai-dialer-hero">
+          <div class="ai-orb-preview">🤖</div>
+          <h2>Call Your AI English Coach</h2>
+          <p class="muted">Choose a topic and talk just like a real phone call—hands-free Auto-VAD, instant barge-in & live captions.</p>
+        </div>
+
+        <div class="topic-call-list">
+          <button class="topic-call-row" data-mode="ai_call" data-scenario="daily_friend">
+            <div class="tc-icon" style="background:#eef2ff;color:#4f46e5;">😊</div>
+            <div class="tc-info">
+              <strong>Friendly Daily Catch-up</strong>
+              <small>Talk like calling a close English-speaking friend</small>
+            </div>
+            <span class="tc-call-pill">📞 Call</span>
+          </button>
+
+          <button class="topic-call-row" data-mode="ai_call" data-scenario="confidence">
+            <div class="tc-icon" style="background:#ecfdf5;color:#059669;">💪</div>
+            <div class="tc-info">
+              <strong>Overcome Hesitation & Fear</strong>
+              <small>Build bold spoken fluency with zero judgement</small>
+            </div>
+            <span class="tc-call-pill">📞 Call</span>
+          </button>
+
+          <button class="topic-call-row" data-mode="ai_call" data-scenario="interview_call">
+            <div class="tc-icon" style="background:#fef3c7;color:#d97706;">🎯</div>
+            <div class="tc-info">
+              <strong>Live HR Screening Call</strong>
+              <small>Practice real phone interview questions</small>
+            </div>
+            <span class="tc-call-pill">📞 Call</span>
+          </button>
+
+          <button class="topic-call-row" data-mode="ai_call" data-scenario="business">
+            <div class="tc-icon" style="background:#f3e8ff;color:#7c3aed;">📈</div>
+            <div class="tc-info">
+              <strong>Business & Client Pitch</strong>
+              <small>Discuss projects, ideas & professional updates</small>
+            </div>
+            <span class="tc-call-pill">📞 Call</span>
+          </button>
+
+          <button class="topic-call-row" data-mode="ai_call" data-scenario="relationships">
+            <div class="tc-icon" style="background:#fce7f3;color:#db2777;">💬</div>
+            <div class="tc-info">
+              <strong>Social & Relationships Talk</strong>
+              <small>Express feelings & opinions smoothly</small>
+            </div>
+            <span class="tc-call-pill">📞 Call</span>
+          </button>
+
+          <button class="topic-call-row" data-mode="ai_call" data-scenario="storytelling">
+            <div class="tc-icon" style="background:#e0f2fe;color:#0284c7;">✨</div>
+            <div class="tc-info">
+              <strong>Storytelling & Memories</strong>
+              <small>Practice past-tense & engaging narratives</small>
+            </div>
+            <span class="tc-call-pill">📞 Call</span>
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- ====================================================================
+         TAB 3: WHATSAPP-STYLE VERIFIED MEMBERS CHAT HUB
+         ==================================================================== -->
+    <main id="view-chat" class="view">
+      <div class="chat-hub-header">
+        <div class="seg-control full-seg">
+          <button id="subTabRecent" class="seg active">Recent Chats</button>
+          <button id="subTabMembers" class="seg">All Verified Members</button>
+        </div>
+        <div id="memberSearchWrap" class="search-box hidden">
+          <span>🔍</span>
+          <input type="text" id="memberSearchInput" placeholder="Search verified members by name or level..." />
+        </div>
+      </div>
+
+      <div class="scroll-content" style="padding-top:6px;">
+        <div id="recentChatsList" class="wa-list"></div>
+        <div id="membersDirList" class="wa-list hidden"></div>
+      </div>
+    </main>
+
+    <!-- ====================================================================
+         TAB 4: HOURLY SMART MICRO-PRACTICE ALERTS
+         ==================================================================== -->
+    <main id="view-notifications" class="view">
+      <div class="scroll-content">
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h3>🔔 Hourly Micro-Practice</h3>
+              <p class="muted">Fresh speaking prompts, mistake fixes, phrases & quizzes every hour.</p>
+            </div>
+            <span id="pushStatusBadge" class="badge-pill warn">Push Off</span>
+          </div>
+          <button id="enablePushBtn" class="btn-primary full-w" style="margin:10px 0 14px;">Enable Browser Push Notifications</button>
+
+          <div class="toggle-list">
+            <label class="toggle-row">
+              <span>Hourly Alerts Active</span>
+              <input type="checkbox" id="notifEnabledToggle" checked />
+            </label>
+            <label class="toggle-row">
+              <span>Pause / Do-Not-Disturb</span>
+              <input type="checkbox" id="notifDndToggle" />
+            </label>
+          </div>
+
+          <div class="grid-3" style="margin-top:12px;">
+            <div>
+              <label class="field-label">Start Hr</label>
+              <input type="number" id="notifStartHour" class="input-field" min="0" max="23" value="9" />
+            </div>
+            <div>
+              <label class="field-label">End Hr</label>
+              <input type="number" id="notifEndHour" class="input-field" min="0" max="23" value="22" />
+            </div>
+            <div>
+              <label class="field-label">Max/Day</label>
+              <input type="number" id="notifMaxPerDay" class="input-field" min="1" max="18" value="10" />
+            </div>
+          </div>
+          <input type="hidden" id="notifTimezone" value="Asia/Kolkata" />
+          <button id="saveNotifPrefsBtn" class="btn-outline full-w" style="margin-top:12px;">Save Hourly Schedule</button>
+        </section>
+
+        <section class="panel">
+          <h3>⚡ Instant Micro-Practice Triggers</h3>
+          <div class="card-grid" style="margin-top:10px;">
+            <button class="mini-action-btn" data-test-notif="speaking_prompt">🎙️ 1-Min Prompt</button>
+            <button class="mini-action-btn" data-test-notif="mistake_fix">🛠️ Mistake Fix</button>
+            <button class="mini-action-btn" data-test-notif="word_of_hour">✨ Phrase of Hour</button>
+            <button class="mini-action-btn" data-test-notif="mini_quiz">🧠 Mini Quiz</button>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h3>📬 Recent Hourly Challenges</h3>
+          <div id="hourlyFeedList" class="stack-list" style="margin-top:10px;"></div>
+        </section>
+      </div>
+    </main>
+
+    <!-- ====================================================================
+         TAB 5: PROFILE, PROGRESS & WEAKNESS MEMORY
+         ==================================================================== -->
+    <main id="view-progress" class="view">
+      <div class="scroll-content">
+        <!-- Verified Member Profile Card -->
+        <section class="panel profile-card">
+          <div class="profile-top">
+            <div class="avatar-upload-wrap">
+              <img id="profileAvatarImg" class="avatar-lg" src="" alt="Avatar" />
+              <label class="avatar-edit-btn" title="Change Profile Photo">
+                📷
+                <input type="file" id="avatarFileInput" accept="image/*" hidden />
+              </label>
+            </div>
+            <div class="profile-meta">
+              <div class="profile-name-row">
+                <h2 id="profileDisplayName">Member</h2>
+                <span class="verified-pill">✓ Verified</span>
+              </div>
+              <div class="level-badge" id="profileLevelBadge">Beginner</div>
+              <p class="muted" id="profileBioText" style="margin-top:4px;"></p>
+            </div>
+          </div>
+          <div class="profile-actions">
+            <button id="editProfileBtn" class="btn-outline">✏️ Edit Profile</button>
+            <button id="logoutBtn" class="btn-danger-soft">Sign Out</button>
+          </div>
+        </section>
+
+        <!-- Stats -->
+        <div class="stats-4">
+          <div class="stat-tile"><strong id="progStreak">0</strong><span>🔥 Streak</span></div>
+          <div class="stat-tile"><strong id="progMinutes">0m</strong><span>🗣️ Spoken</span></div>
+          <div class="stat-tile"><strong id="progSessions">0</strong><span>📞 Calls</span></div>
+          <div class="stat-tile"><strong id="progMicro">0</strong><span>⚡ Micro</span></div>
+        </div>
+
+        <section class="panel">
+          <h3>🧠 Personalized Weakness Memory</h3>
+          <div id="weaknessCategories" class="tag-row" style="margin:8px 0;"></div>
+          <div id="mistakesList" class="stack-list"></div>
+        </section>
+
+        <section class="panel">
+          <h3>📖 Vocabulary Bank</h3>
+          <div id="vocabList" class="stack-list" style="margin-top:8px;"></div>
+        </section>
+
+        <section class="panel">
+          <h3>📊 Past AI Call Reports</h3>
+          <div id="sessionsHistoryList" class="stack-list" style="margin-top:8px;"></div>
+        </section>
+      </div>
+    </main>
+
+    <!-- ====================================================================
+         FULLSCREEN VIEW: LIVE AI VOICE CALL SCREEN
+         ==================================================================== -->
+    <main id="view-call" class="view call-screen">
+      <div class="ai-call-header">
+        <div>
+          <div class="ai-call-title" id="callTitle">AI Voice Call</div>
+          <div class="ai-call-sub"><span id="callTimer">00:00</span> • <span id="callStatusLabel">Ready</span></div>
+        </div>
+        <label class="pill-toggle">
+          <input type="checkbox" id="handsFreeToggle" checked />
+          <span>Auto-VAD</span>
+        </label>
+      </div>
+
+      <div class="ai-wave-stage">
+        <canvas id="waveformCanvas" width="380" height="56"></canvas>
+      </div>
+
+      <section id="transcriptFeed" class="ai-chat-feed"></section>
+
+      <div id="hintsDrawer" class="hints-sheet hidden">
+        <div class="hints-head">
+          <span>💡 Tap 🔊 to hear or tap phrase to say it:</span>
+          <button id="closeHintsBtn" class="link-btn">Hide</button>
+        </div>
+        <div id="hintsList" class="hints-list"></div>
+      </div>
+
+      <footer class="ai-call-dock">
+        <div class="call-btn-row">
+          <button id="muteBtn" class="round-ctrl"><span id="muteIcon">🎤</span><small id="muteLabel">Mute</small></button>
+          <button id="talkActionBtn" class="mic-pill-btn"><span id="talkBtnIcon">🎙️</span><span id="talkBtnLabel">Tap to Speak</span></button>
+          <button id="hintBtn" class="round-ctrl"><span>💡</span><small>Hint</small></button>
+          <button id="endCallBtn" class="round-ctrl end-btn"><span>📞</span><small>End</small></button>
+        </div>
+        <form id="quickTextForm" class="inline-text-bar">
+          <input type="text" id="quickTextInput" placeholder="Type a reply or Hinglish question..." autocomplete="off" />
+          <button type="submit" class="send-circle">➤</button>
+        </form>
+      </footer>
+    </main>
+
+    <!-- ====================================================================
+         FULLSCREEN VIEW: WHATSAPP-STYLE 1-ON-1 CHAT THREAD
+         ==================================================================== -->
+    <main id="view-chat-thread" class="view wa-thread-view">
+      <header class="wa-header">
+        <button id="waBackBtn" class="wa-icon-btn" aria-label="Back">←</button>
+        <img id="waPeerAvatar" class="avatar-sm" src="" alt="" />
+        <div class="wa-peer-info">
+          <div class="wa-peer-name" id="waPeerName">Member</div>
+          <div class="wa-peer-status" id="waPeerStatus">online</div>
+        </div>
+        <button id="waAudioCallBtn" class="wa-icon-btn" title="Free Audio Call">📞</button>
+        <button id="waVideoCallBtn" class="wa-icon-btn" title="Free Video Call">📹</button>
+        <button id="waMenuBtn" class="wa-icon-btn" title="Chat Options">⋮</button>
+      </header>
+
+      <!-- Safety Menu Dropdown -->
+      <div id="waDropdown" class="wa-dropdown hidden">
+        <button id="waMuteThreadBtn">🔕 Mute / Unmute Chat</button>
+        <button id="waBlockUserBtn">🚫 Block / Unblock Member</button>
+        <button id="waReportUserBtn" class="danger-txt">🚩 Report Member</button>
+      </div>
+
+      <section id="waMessagesFeed" class="wa-messages-feed"></section>
+
+      <!-- Quoted Reply Preview -->
+      <div id="waReplyBar" class="wa-reply-bar hidden">
+        <div class="wa-reply-preview">
+          <small>Replying to</small>
+          <div id="waReplyText"></div>
+        </div>
+        <button id="waCancelReplyBtn" class="wa-icon-btn">✕</button>
+      </div>
+
+      <!-- Blocked Banner -->
+      <div id="waBlockedBar" class="wa-blocked-bar hidden">
+        You blocked this member. Unblock from ⋮ menu to message or call.
+      </div>
+
+      <!-- Composer -->
+      <footer id="waComposer" class="wa-composer">
+        <label class="wa-attach-btn" title="Share Photo (Camera / Gallery)">
+          📷
+          <input type="file" id="waPhotoInput" accept="image/*" hidden />
+        </label>
+        <input type="text" id="waMsgInput" placeholder="Message..." autocomplete="off" />
+        <button id="waSendBtn" class="wa-send-btn">➤</button>
+      </footer>
+    </main>
+
+    <!-- Native Bottom Navigation Bar -->
+    <nav id="bottomNav" class="bottom-nav">
+      <button class="bnav-btn active" data-view="home">
+        <span class="bnav-ico">🏠</span><span>Practice</span>
+      </button>
+      <button class="bnav-btn" data-view="aicall">
+        <span class="bnav-ico">📞</span><span>AI Call</span>
+      </button>
+      <button class="bnav-btn" data-view="chat">
+        <span class="bnav-ico">💬<em id="navChatBadge" class="unread-badge hidden">0</em></span>
+        <span>Chat</span>
+      </button>
+      <button class="bnav-btn" data-view="notifications">
+        <span class="bnav-ico">🔔</span><span>Alerts</span>
+      </button>
+      <button class="bnav-btn" data-view="progress">
+        <span class="bnav-ico">👤</span><span>Profile</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ========================================================================
+       OVERLAY: PEER-TO-PEER INCOMING / OUTGOING / ACTIVE AUDIO & VIDEO CALL
+       ======================================================================== -->
+  <div id="p2pCallOverlay" class="p2p-overlay hidden">
+    <!-- Incoming / Outgoing Ringing UI -->
+    <div id="p2pRingingStage" class="p2p-ring-stage">
+      <div class="p2p-call-type" id="p2pCallTypeBadge">Free P2P Audio Call</div>
+      <div class="p2p-avatar-pulse">
+        <img id="p2pPeerAvatar" class="avatar-xl" src="" alt="" />
+      </div>
+      <h2 id="p2pPeerName">Verified Member</h2>
+      <p id="p2pPeerLevel" class="level-badge">Intermediate</p>
+      <p id="p2pCallStateText" class="p2p-status">Calling...</p>
+
+      <div id="p2pIncomingBtns" class="p2p-action-row hidden">
+        <button id="p2pDeclineBtn" class="p2p-circle red">✕</button>
+        <button id="p2pAcceptBtn" class="p2p-circle green">📞</button>
+      </div>
+      <div id="p2pOutgoingBtns" class="p2p-action-row hidden">
+        <button id="p2pCancelBtn" class="p2p-circle red">📞</button>
+      </div>
+    </div>
+
+    <!-- Active Audio / Video Call UI -->
+    <div id="p2pActiveStage" class="p2p-active-stage hidden">
+      <video id="p2pRemoteVideo" class="p2p-remote-video" autoplay playsinline></video>
+      <audio id="p2pRemoteAudio" autoplay></audio>
+      <video id="p2pLocalVideo" class="p2p-local-pip hidden" autoplay muted playsinline></video>
+
+      <div id="p2pAudioAvatarBox" class="p2p-audio-center hidden">
+        <img id="p2pActiveAvatar" class="avatar-xl" src="" alt="" />
+        <h2 id="p2pActiveName">Member</h2>
+      </div>
+
+      <div class="p2p-top-overlay">
+        <span id="p2pActiveTimer" class="p2p-timer-pill">00:00</span>
+        <span class="p2p-enc-pill">🔒 Free P2P WebRTC</span>
+      </div>
+
+      <div class="p2p-bottom-controls">
+        <button id="p2pMuteMicBtn" class="p2p-ctrl">🎤</button>
+        <button id="p2pToggleCamBtn" class="p2p-ctrl">📹</button>
+        <button id="p2pFlipCamBtn" class="p2p-ctrl">🔄</button>
+        <button id="p2pSpeakerBtn" class="p2p-ctrl">🔊</button>
+        <button id="p2pHangupBtn" class="p2p-ctrl red">📞</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       MODALS (Photo Preview, Lightbox, Message Actions, Report, Micro, Settings)
+       ======================================================================== -->
+  <div id="photoSendModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head"><h3>Send Photo</h3><button id="closePhotoSendBtn" class="icon-circle">✕</button></div>
+      <img id="photoPreviewImg" class="photo-preview" src="" alt="Preview" />
+      <input type="text" id="photoCaptionInput" class="input-field" placeholder="Add a caption (optional)..." />
+      <button id="confirmSendPhotoBtn" class="btn-primary full-w">Send Photo ➤</button>
+    </div>
+  </div>
+
+  <div id="lightboxModal" class="modal hidden">
+    <div class="lightbox-wrap">
+      <button id="closeLightboxBtn" class="lightbox-close">✕</button>
+      <img id="lightboxImg" src="" alt="Full preview" />
+      <p id="lightboxCaption"></p>
+    </div>
+  </div>
+
+  <div id="msgActionModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="emoji-bar" id="msgEmojiBar">
+        <button data-emoji="👍">👍</button>
+        <button data-emoji="❤️">❤️</button>
+        <button data-emoji="😂">😂</button>
+        <button data-emoji="🔥">🔥</button>
+        <button data-emoji="👏">👏</button>
+      </div>
+      <button id="actReplyBtn" class="action-sheet-btn">↩️ Reply</button>
+      <button id="actCopyBtn" class="action-sheet-btn">📋 Copy Text</button>
+      <button id="actDeleteMeBtn" class="action-sheet-btn">🗑️ Delete for Me</button>
+      <button id="actDeleteAllBtn" class="action-sheet-btn danger-txt hidden">🗑️ Delete for Everyone</button>
+      <button id="closeMsgActionBtn" class="btn-outline full-w">Cancel</button>
+    </div>
+  </div>
+
+  <div id="reportModal" class="modal hidden">
+    <div class="modal-card modal-lg">
+      <div class="modal-head"><h3>📊 Session Scorecard</h3><button id="closeReportModalBtn" class="icon-circle">✕</button></div>
+      <div id="reportModalBody"></div>
+    </div>
+  </div>
+
+  <div id="microModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head"><h3>⚡ Hourly Micro-Practice</h3><button id="closeMicroModalBtn" class="icon-circle">✕</button></div>
+      <div id="microModalBody"></div>
+    </div>
+  </div>
+
+  <div id="settingsModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head"><h3>⚙️ Profile & Coach Settings</h3><button id="closeSettingsBtn" class="icon-circle">✕</button></div>
+
+      <label class="field-label">Display Name</label>
+      <input type="text" id="settingsNameInput" class="input-field" />
+
+      <label class="field-label" style="margin-top:8px;">Short Bio</label>
+      <input type="text" id="settingsBioInput" class="input-field" />
+
+      <div class="grid-2" style="margin-top:8px;">
+        <div>
+          <label class="field-label">English Level</label>
+          <select id="levelSelect" class="input-field">
+            <option value="beginner">Beginner</option>
+            <option value="intermediate">Intermediate</option>
+            <option value="advanced">Advanced</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label">Daily Goal (m)</label>
+          <input type="number" id="dailyGoalInput" class="input-field" min="5" max="120" value="15" />
+        </div>
+      </div>
+
+      <button id="saveSettingsBtn" class="btn-primary full-w" style="margin-top:12px;">Save Changes</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,733 @@
+import { api, getAuthToken, setAuthToken } from './api.js';
+import { initFirebasePhoneAuth, isFirebasePhoneReady, sendFirebaseSmsOtp, confirmFirebaseSmsOtp } from './firebaseAuth.js';
+import { VoiceAudioEngine } from './audioEngine.js';
+import { createNotificationsController } from './notificationsUI.js';
+import { createChatController } from './chatUI.js';
+
+const $ = id => document.getElementById(id);
+
+const state = {
+  user: null,
+  hasServerKey: false,
+  accent: 'US',
+  speed: 1.0,
+  level: 'beginner',
+  dailyGoalMinutes: 15,
+
+  // OTP state
+  pendingCountryCode: '+91',
+  pendingMobile: '',
+  resendTimerId: null,
+
+  // Active AI Call state
+  activeSessionId: null,
+  activeMode: null,
+  activeScenario: null,
+  lastCoachText: '',
+  currentHints: [],
+  targetSentence: null,
+  callStartedAt: 0,
+  callTimerId: null
+};
+
+let audioEngine = null;
+let notifController = null;
+let chatController = null;
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function showToast(msg, ms = 3200) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.add('hidden'), ms);
+}
+
+function switchView(viewName) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  $(`view-${viewName}`).classList.add('active');
+
+  const isFullscreen = viewName === 'call' || viewName === 'chat-thread';
+  $('bottomNav').classList.toggle('hidden', isFullscreen);
+  document.querySelector('.topbar').classList.toggle('hidden', isFullscreen);
+
+  if (!isFullscreen) {
+    document.querySelectorAll('.bnav-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.view === viewName);
+    });
+  }
+
+  if (viewName === 'chat') chatController.loadRecentChats();
+  if (viewName === 'notifications') notifController.loadNotificationScreen();
+  if (viewName === 'progress') loadDashboard();
+}
+
+function checkApiKeyBanner() {}
+
+async function speakText(text, btnEl = null) {
+  if (!text) return;
+  const prev = btnEl ? btnEl.textContent : null;
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = '⏳';
+  }
+  try {
+    const { audioBase64 } = await api.tts({ text, accent: state.accent, speed: state.speed });
+    if (audioEngine) audioEngine.playAiAudio(audioBase64);
+    else if (audioBase64) new Audio(`data:audio/mp3;base64,${audioBase64}`).play().catch(() => {});
+  } catch (err) {
+    showToast(err.message);
+  } finally {
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.textContent = prev;
+    }
+  }
+}
+
+// ============================================================================
+// 1. MOBILE NUMBER + OTP AUTHENTICATION FLOW
+// ============================================================================
+function startResendCooldown(seconds) {
+  clearInterval(state.resendTimerId);
+  let left = seconds;
+  $('resendOtpBtn').classList.add('hidden');
+  $('resendCountdown').classList.remove('hidden');
+  $('resendCountdown').textContent = `Resend available in ${left}s`;
+
+  state.resendTimerId = setInterval(() => {
+    left -= 1;
+    if (left <= 0) {
+      clearInterval(state.resendTimerId);
+      $('resendCountdown').classList.add('hidden');
+      $('resendOtpBtn').classList.remove('hidden');
+    } else {
+      $('resendCountdown').textContent = `Resend available in ${left}s`;
+    }
+  }, 1000);
+}
+
+async function handleRequestOtp() {
+  const cc = $('countryCodeSelect').value;
+  const mobile = $('mobileInput').value.replace(/\D/g, '');
+  if (mobile.length < 7) {
+    showToast('Please enter a valid mobile number.');
+    return;
+  }
+
+  const btn = $('requestOtpBtn');
+  btn.disabled = true;
+  btn.textContent = 'Logging in...';
+  try {
+    const res = await api.directLogin({ countryCode: cc, mobileNumber: mobile });
+    setAuthToken(res.token);
+    state.user = res.user;
+
+    if (res.isNewUser) {
+      $('otpStepPhone').classList.add('hidden');
+      $('otpStepProfile').classList.remove('hidden');
+      $('setupNameInput').value = '';
+      $('setupNameInput').focus();
+    } else {
+      await unlockAuthenticatedApp();
+    }
+  } catch (err) {
+    showToast(err.message, 4000);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Continue →';
+  }
+}
+
+async function handleVerifyOtp() {
+  const otp = $('otpCodeInput').value.replace(/\D/g, '');
+  if (otp.length !== 6) {
+    showToast('Enter the 6-digit SMS OTP.');
+    return;
+  }
+
+  const btn = $('verifyOtpBtn');
+  btn.disabled = true;
+  btn.textContent = 'Verifying...';
+  try {
+    let res;
+    if (isFirebasePhoneReady()) {
+      const idToken = await confirmFirebaseSmsOtp(otp);
+      res = await api.verifyFirebaseToken(idToken);
+    } else {
+      res = await api.verifyOtp({
+        countryCode: state.pendingCountryCode,
+        mobileNumber: state.pendingMobile,
+        otp
+      });
+    }
+
+    setAuthToken(res.token);
+    state.user = res.user;
+    clearInterval(state.resendTimerId);
+
+    if (res.isNewUser) {
+      $('otpStepVerify').classList.add('hidden');
+      $('otpStepProfile').classList.remove('hidden');
+      $('setupNameInput').value = '';
+      $('setupNameInput').focus();
+    } else {
+      await unlockAuthenticatedApp();
+    }
+  } catch (err) {
+    showToast(err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Verify & Unlock App';
+  }
+}
+
+async function handleFinishProfileSetup() {
+  const name = $('setupNameInput').value.trim();
+  const level = $('setupLevelSelect').value;
+  const bio = $('setupBioInput').value.trim();
+
+  if (name.length < 2) {
+    showToast('Please enter your display name.');
+    return;
+  }
+  try {
+    const res = await api.updateAuthProfile({ name, english_level: level, bio });
+    state.user = res.user;
+    await unlockAuthenticatedApp();
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+async function unlockAuthenticatedApp() {
+  $('authGate').classList.add('hidden');
+  $('appShell').classList.remove('hidden');
+  renderProfileCard();
+  checkApiKeyBanner();
+  chatController.connectSocket();
+  await loadDashboard();
+  await chatController.loadRecentChats();
+  await notifController.handleDeepLinkOnLoad();
+}
+
+function renderProfileCard() {
+  if (!state.user) return;
+  $('profileAvatarImg').src = state.user.avatar_url || '';
+  $('profileDisplayName').textContent = state.user.name || 'Member';
+  $('profileLevelBadge').textContent = state.user.english_level || 'beginner';
+  $('profileBioText').textContent = state.user.bio || 'Practicing spoken English daily!';
+}
+
+// ============================================================================
+// 2. AI VOICE CALL & TOPIC-WISE CALL ENGINE
+// ============================================================================
+function initAudioEngine() {
+  if (audioEngine) audioEngine.destroy();
+  audioEngine = new VoiceAudioEngine({
+    canvasEl: $('waveformCanvas'),
+    onSpeechEnd: (blob, durationSec) => handleUserAudioUtterance(blob, durationSec),
+    onBargeIn: () => showToast('⚡ Barge-in: listening to you!', 1500),
+    onError: msg => showToast(msg),
+    onStateChange: status => updateCallUiState(status)
+  });
+  audioEngine.setHandsFree($('handsFreeToggle').checked);
+}
+
+function updateCallUiState(status) {
+  const map = {
+    idle: 'Ready — Tap Speak or talk',
+    listening: 'Listening... (pause to send)',
+    ai_speaking: 'AI speaking (interrupt anytime)',
+    thinking: 'AI replying...',
+    muted: 'Mic Muted'
+  };
+  $('callStatusLabel').textContent = map[status] || 'Ready';
+  const btn = $('talkActionBtn');
+  btn.classList.toggle('recording', status === 'listening');
+  btn.disabled = status === 'thinking';
+  $('talkBtnIcon').textContent = status === 'listening' ? '⏹️' : status === 'thinking' ? '⏳' : '🎙️';
+  $('talkBtnLabel').textContent = status === 'listening' ? 'Stop & Send' : status === 'thinking' ? 'Replying...' : 'Tap to Speak';
+}
+
+function formatModeTitle(mode, scenario) {
+  const pretty = s => String(s || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  return `${pretty(mode)} • ${pretty(scenario)}`;
+}
+
+async function startPracticeCall(mode, scenario) {
+  $('callTitle').textContent = formatModeTitle(mode, scenario);
+  $('transcriptFeed').innerHTML = '';
+  $('hintsDrawer').classList.add('hidden');
+  switchView('call');
+  initAudioEngine();
+  audioEngine.initMic();
+  audioEngine.setProcessing(true);
+
+  clearInterval(state.callTimerId);
+  state.callStartedAt = Date.now();
+  $('callTimer').textContent = '00:00';
+  state.callTimerId = setInterval(() => {
+    const sec = Math.floor((Date.now() - state.callStartedAt) / 1000);
+    $('callTimer').textContent = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+  }, 1000);
+
+  try {
+    const data = await api.startSession({
+      mode,
+      scenario,
+      level: state.level,
+      accent: state.accent,
+      speed: state.speed
+    });
+    state.activeSessionId = data.session.id;
+    state.activeMode = mode;
+    state.activeScenario = scenario;
+    state.lastCoachText = data.reply;
+    state.currentHints = data.hints || [];
+    state.targetSentence = data.targetSentence || null;
+
+    appendTutorBubble(data.reply, data.audioBase64);
+    audioEngine.setProcessing(false);
+    audioEngine.playAiAudio(data.audioBase64);
+  } catch (err) {
+    audioEngine.setProcessing(false);
+    showToast(err.message);
+    if (err.status === 401) openSettingsModal();
+  }
+}
+
+function appendTutorBubble(text, audioBase64 = null) {
+  const feed = $('transcriptFeed');
+  const group = document.createElement('div');
+  group.className = 'msg-group';
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble tutor';
+  bubble.innerHTML = `<div>${escapeHtml(text)}</div>`;
+  const meta = document.createElement('div');
+  meta.className = 'bubble-meta';
+  const replayBtn = document.createElement('button');
+  replayBtn.className = 'audio-chip';
+  replayBtn.textContent = '🔊 Replay';
+  replayBtn.onclick = () => (audioBase64 ? audioEngine?.playAiAudio(audioBase64) : speakText(text, replayBtn));
+  meta.appendChild(replayBtn);
+  bubble.appendChild(meta);
+  group.appendChild(bubble);
+  feed.appendChild(group);
+  feed.scrollTop = feed.scrollHeight;
+}
+
+function appendUserBubbleWithAsyncCard(userText, { wpm = null, fillerWords = [], shadowing = null }) {
+  const feed = $('transcriptFeed');
+  const group = document.createElement('div');
+  group.className = 'msg-group';
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble user';
+  bubble.textContent = userText;
+  group.appendChild(bubble);
+
+  const card = document.createElement('div');
+  if (shadowing) {
+    card.className = 'correction-card';
+    card.innerHTML = `
+      <div class="score-row"><span class="score-pill">🎯 Accuracy: ${shadowing.accuracyScore ?? '-'}%</span>${wpm ? `<span class="score-pill">⚡ ${wpm} WPM</span>` : ''}</div>
+      <div class="hinglish-tip">🎵 ${escapeHtml(shadowing.rhythmTip || '')}</div>
+    `;
+  } else {
+    card.className = 'correction-card loading';
+    card.innerHTML = `<div class="score-row"><span>✨ Checking grammar & phrasing...</span>${wpm ? `<span class="score-pill">⚡ ${wpm} WPM</span>` : ''}${fillerWords.length ? `<span class="score-pill warn">⚠️ Fillers (${fillerWords.length})</span>` : ''}</div>`;
+  }
+  group.appendChild(card);
+  feed.appendChild(group);
+  feed.scrollTop = feed.scrollHeight;
+  return card;
+}
+
+function populateAsyncGrammarCard(cardEl, analysis) {
+  if (!cardEl || !analysis) return;
+  cardEl.classList.remove('loading');
+  let html = `<div class="score-row">`;
+  if (analysis.isNaturalAndCorrect) html += `<span class="natural-badge">✓ Natural & Correct</span>`;
+  else if (analysis.mistakeCategory && analysis.mistakeCategory !== 'none') html += `<span class="score-pill">${escapeHtml(analysis.mistakeCategory)}</span>`;
+  if (analysis.wpm) html += `<span class="score-pill">⚡ ${analysis.wpm} WPM</span>`;
+  if (analysis.fillerCount > 0) html += `<span class="score-pill warn">⚠️ Fillers (${analysis.fillerCount}): ${escapeHtml(analysis.fillerWords.join(', '))}</span>`;
+  html += `</div>`;
+
+  if (!analysis.isNaturalAndCorrect && analysis.correctedSentence) {
+    html += `<div class="corr-row"><div><div class="correction-label">Corrected</div><div>${escapeHtml(analysis.correctedSentence)}</div></div><button class="audio-chip" data-listen="${escapeHtml(analysis.correctedSentence)}">🔊</button></div>`;
+  }
+  if (analysis.betterAlternative) {
+    html += `<div class="corr-row"><div><div class="correction-label" style="color:var(--primary);">Better Alternative</div><div>${escapeHtml(analysis.betterAlternative)}</div></div><button class="audio-chip" data-listen="${escapeHtml(analysis.betterAlternative)}">🔊</button></div>`;
+  }
+  if (analysis.quickTip) html += `<div class="hinglish-tip">💡 ${escapeHtml(analysis.quickTip)}</div>`;
+
+  cardEl.innerHTML = html;
+  cardEl.querySelectorAll('[data-listen]').forEach(btn => {
+    btn.onclick = () => speakText(btn.dataset.listen, btn);
+  });
+  $('transcriptFeed').scrollTop = $('transcriptFeed').scrollHeight;
+}
+
+async function handleUserAudioUtterance(blob, durationSec) {
+  if (!state.activeSessionId) return;
+  audioEngine.setProcessing(true);
+  $('hintsDrawer').classList.add('hidden');
+  const prevCoach = state.lastCoachText;
+  try {
+    const form = new FormData();
+    form.append('audio', blob, 'utterance.webm');
+    form.append('level', state.level);
+    form.append('accent', state.accent);
+    form.append('speed', String(state.speed));
+    form.append('audioDurationSec', String(durationSec.toFixed(2)));
+    if (state.targetSentence) form.append('targetSentence', state.targetSentence);
+
+    const data = await api.sendVoiceTurn(state.activeSessionId, form);
+    processTurnOutput(data, prevCoach, durationSec);
+  } catch (err) {
+    audioEngine.setProcessing(false);
+    showToast(err.message);
+  }
+}
+
+async function handleUserTextTurn(text) {
+  if (!state.activeSessionId || !text.trim()) return;
+  audioEngine?.stopAiPlayback();
+  audioEngine?.setProcessing(true);
+  $('hintsDrawer').classList.add('hidden');
+  const prevCoach = state.lastCoachText;
+  try {
+    const data = await api.sendTextTurn(state.activeSessionId, {
+      text: text.trim(),
+      level: state.level,
+      accent: state.accent,
+      speed: state.speed
+    });
+    processTurnOutput(data, prevCoach, null);
+  } catch (err) {
+    audioEngine?.setProcessing(false);
+    showToast(err.message);
+  }
+}
+
+function processTurnOutput(data, prevCoach, durationSec) {
+  const cardEl = appendUserBubbleWithAsyncCard(data.userText, {
+    wpm: data.wpm,
+    fillerWords: data.fillerWords || [],
+    shadowing: data.shadowing || null
+  });
+  state.lastCoachText = data.reply;
+  state.currentHints = data.hints || [];
+  if (data.targetSentence) state.targetSentence = data.targetSentence;
+
+  appendTutorBubble(data.reply, data.audioBase64);
+  audioEngine?.setProcessing(false);
+  audioEngine?.playAiAudio(data.audioBase64);
+
+  if (state.activeMode !== 'shadowing' && data.userTranscriptId) {
+    api.analyzeTurnAsync(state.activeSessionId, {
+      transcriptId: data.userTranscriptId,
+      userText: data.userText,
+      previousCoachText: prevCoach,
+      audioDurationSec: durationSec,
+      level: state.level
+    })
+      .then(res => populateAsyncGrammarCard(cardEl, res.analysis))
+      .catch(() => {
+        cardEl.classList.remove('loading');
+        cardEl.innerHTML = `<span class="muted">Grammar feedback unavailable.</span>`;
+      });
+  }
+}
+
+async function endCallAndShowReport() {
+  clearInterval(state.callTimerId);
+  const durationSeconds = Math.max(5, Math.floor((Date.now() - state.callStartedAt) / 1000));
+  const sessionId = state.activeSessionId;
+  audioEngine?.destroy();
+  audioEngine = null;
+  state.activeSessionId = null;
+
+  switchView('home');
+  if (!sessionId) return;
+
+  $('reportModalBody').innerHTML = `<p class="muted" style="text-align:center;padding:20px;">⏳ Building your scorecard...</p>`;
+  $('reportModal').classList.remove('hidden');
+
+  try {
+    const { report } = await api.endSession(sessionId, durationSeconds);
+    const mHtml = (report.top3RecurringMistakes || [])
+      .map(m => `<div class="fix-item"><div class="fix-wrong">✗ ${escapeHtml(m.exampleWrong || m.pattern)}</div><div class="fix-right">✓ ${escapeHtml(m.exampleRight || '')}</div><div class="muted">${escapeHtml(m.tip || '')}</div></div>`)
+      .join('') || `<p class="muted">Great grammar accuracy!</p>`;
+
+    const vHtml = (report.newVocabularyLearned || [])
+      .map(v => `<div class="micro-card"><strong>${escapeHtml(v.wordOrPhrase)}</strong> — <span class="muted">${escapeHtml(v.meaning)}</span></div>`)
+      .join('') || `<p class="muted">Keep practicing to build vocabulary!</p>`;
+
+    $('reportModalBody').innerHTML = `
+      <div class="grid-2" style="margin-bottom:10px;">
+        <div class="stat-tile"><strong>${report.grammarAccuracyScore ?? 0}/100</strong><span>Grammar Accuracy</span></div>
+        <div class="stat-tile"><strong>${report.fluencyConfidenceScore ?? 0}/100</strong><span>Fluency & Confidence</span></div>
+      </div>
+      <div class="hinglish-tip" style="margin-bottom:10px;">🌟 ${escapeHtml(report.coachPraise || '')}<br/>🎯 <strong>Next:</strong> ${escapeHtml(report.nextFocus || '')}</div>
+      <h4 style="margin-bottom:6px;">🛠️ Recurring Mistakes</h4><div class="stack-list">${mHtml}</div>
+      <h4 style="margin:12px 0 6px;">📖 New Vocabulary</h4><div class="stack-list">${vHtml}</div>
+    `;
+    loadDashboard();
+  } catch (err) {
+    $('reportModalBody').innerHTML = `<p class="muted">${escapeHtml(err.message)}</p>`;
+  }
+}
+
+// ============================================================================
+// 3. DASHBOARD & SETTINGS
+// ============================================================================
+async function loadDashboard() {
+  try {
+    const { streaks, weaknesses, mistakes, vocabulary, recentSessions } = await api.getDashboard();
+    $('headerStreak').textContent = streaks.currentStreak;
+    $('headerTodayMin').textContent = streaks.todayMinutes;
+    $('headerGoalMin').textContent = streaks.dailyGoalMinutes;
+
+    $('progStreak').textContent = streaks.currentStreak;
+    $('progMinutes').textContent = `${streaks.totalMinutes}m`;
+    $('progSessions').textContent = streaks.totalSessions;
+    $('progMicro').textContent = streaks.totalMicroPrompts;
+
+    $('weaknessCategories').innerHTML = (weaknesses.categories || []).length
+      ? weaknesses.categories.map(c => `<span class="score-pill warn">${escapeHtml(c.category)}: ${c.total_hits}x</span>`).join('')
+      : `<span class="score-pill">No recurring weaknesses yet</span>`;
+
+    const mList = $('mistakesList');
+    mList.innerHTML = '';
+    if (!mistakes.length) {
+      mList.innerHTML = `<p class="muted">Your recurring grammar patterns will appear here after AI calls.</p>`;
+    } else {
+      mistakes.forEach(m => {
+        const div = document.createElement('div');
+        div.className = 'fix-item';
+        div.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="score-pill">${escapeHtml(m.category)} • ${m.occurrences}x</span>
+            <button class="link-btn" data-master="${m.id}">✓ Mastered</button>
+          </div>
+          <div class="fix-wrong">✗ ${escapeHtml(m.original_text)}</div>
+          <div class="fix-right">✓ ${escapeHtml(m.corrected_text)}</div>
+        `;
+        div.querySelector('[data-master]').onclick = async () => {
+          await api.masterMistake(m.id);
+          loadDashboard();
+        };
+        mList.appendChild(div);
+      });
+    }
+
+    $('vocabList').innerHTML = vocabulary.length
+      ? vocabulary.map(v => `<div class="micro-card"><strong>${escapeHtml(v.word_or_phrase)}</strong> — <span class="muted">${escapeHtml(v.meaning)}</span></div>`).join('')
+      : `<p class="muted">New idioms & vocabulary upgrades will be saved here.</p>`;
+
+    $('sessionsHistoryList').innerHTML = recentSessions.length
+      ? recentSessions.map(s => `<div class="micro-card"><div class="micro-card-top"><strong>${escapeHtml(formatModeTitle(s.mode, s.scenario))}</strong><span>${Math.round((s.duration_seconds || 0) / 60)}m</span></div><div class="score-row"><span class="score-pill">Grammar: ${s.grammar_score ?? '-'}</span><span class="score-pill">Fluency: ${s.fluency_score ?? '-'}</span></div></div>`).join('')
+      : `<p class="muted">No completed AI calls yet.</p>`;
+  } catch {}
+}
+
+function openSettingsModal() {
+  $('settingsNameInput').value = state.user?.name || '';
+  $('settingsBioInput').value = state.user?.bio || '';
+  $('levelSelect').value = state.level;
+  $('dailyGoalInput').value = state.dailyGoalMinutes;
+  $('settingsModal').classList.remove('hidden');
+}
+
+function bindEvents() {
+  // OTP Auth Events
+  $('requestOtpBtn').onclick = handleRequestOtp;
+  $('resendOtpBtn').onclick = handleRequestOtp;
+  $('verifyOtpBtn').onclick = handleVerifyOtp;
+  $('finishSetupBtn').onclick = handleFinishProfileSetup;
+  $('changePhoneBtn').onclick = () => {
+    $('otpStepVerify').classList.add('hidden');
+    $('otpStepPhone').classList.remove('hidden');
+  };
+
+  // Bottom Nav
+  document.querySelectorAll('.bnav-btn').forEach(btn => {
+    btn.onclick = () => switchView(btn.dataset.view);
+  });
+
+  $('quickAiCallBtn').onclick = () => switchView('aicall');
+  $('quickChatJumpBtn').onclick = () => switchView('chat');
+
+  // Accent & Speed
+  document.querySelectorAll('#accentSelector .seg').forEach(b => {
+    b.onclick = () => {
+      state.accent = b.dataset.accent;
+      document.querySelectorAll('#accentSelector .seg').forEach(x => x.classList.toggle('active', x === b));
+      api.updateAuthProfile({ preferred_accent: state.accent }).catch(() => {});
+    };
+  });
+  document.querySelectorAll('#speedSelector .seg').forEach(b => {
+    b.onclick = () => {
+      state.speed = Number(b.dataset.speed);
+      document.querySelectorAll('#speedSelector .seg').forEach(x => x.classList.toggle('active', x === b));
+      api.updateAuthProfile({ speaking_speed: state.speed }).catch(() => {});
+    };
+  });
+
+  // Practice Cards & Topic-Wise AI Call Rows
+  document.querySelectorAll('.practice-card, .topic-call-row').forEach(card => {
+    card.onclick = () => startPracticeCall(card.dataset.mode, card.dataset.scenario);
+  });
+
+  // AI Call Controls
+  $('handsFreeToggle').onchange = e => audioEngine?.setHandsFree(e.target.checked);
+  $('muteBtn').onclick = () => {
+    if (!audioEngine) return;
+    const next = !audioEngine.isMuted;
+    audioEngine.setMuted(next);
+    $('muteBtn').classList.toggle('active', next);
+    $('muteIcon').textContent = next ? '🔇' : '🎤';
+    $('muteLabel').textContent = next ? 'Unmute' : 'Mute';
+  };
+  $('talkActionBtn').onclick = () => {
+    if (!audioEngine) return;
+    if (audioEngine.isRecording) audioEngine.stopRecording(true);
+    else audioEngine.startRecording();
+  };
+  $('hintBtn').onclick = () => {
+    const drawer = $('hintsDrawer');
+    if (!drawer.classList.contains('hidden')) return drawer.classList.add('hidden');
+    const list = $('hintsList');
+    list.innerHTML = '';
+    (state.currentHints.length ? state.currentHints : ['Could you say that a little slower?', 'That is a great question!']).forEach(p => {
+      const row = document.createElement('div');
+      row.className = 'hint-item';
+      row.innerHTML = `<span>${escapeHtml(p)}</span><button class="audio-chip">🔊</button>`;
+      row.querySelector('button').onclick = e => {
+        e.stopPropagation();
+        speakText(p, e.target);
+      };
+      row.onclick = () => handleUserTextTurn(p);
+      list.appendChild(row);
+    });
+    drawer.classList.remove('hidden');
+  };
+  $('closeHintsBtn').onclick = () => $('hintsDrawer').classList.add('hidden');
+  $('endCallBtn').onclick = endCallAndShowReport;
+
+  $('quickTextForm').onsubmit = e => {
+    e.preventDefault();
+    const v = $('quickTextInput').value.trim();
+    if (!v) return;
+    $('quickTextInput').value = '';
+    handleUserTextTurn(v);
+  };
+
+  // Profile Avatar Upload & Logout
+  $('avatarFileInput').onchange = async e => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const form = new FormData();
+    form.append('avatar', file);
+    try {
+      const res = await api.uploadAvatar(form);
+      state.user.avatar_url = res.avatar_url;
+      renderProfileCard();
+      showToast('Profile photo updated! ✅');
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  $('editProfileBtn').onclick = openSettingsModal;
+  $('logoutBtn').onclick = () => {
+    setAuthToken('');
+    window.location.reload();
+  };
+
+  // Settings & Report Modals
+  $('openSettingsBtn').onclick = openSettingsModal;
+  $('closeSettingsBtn').onclick = () => $('settingsModal').classList.add('hidden');
+  $('saveSettingsBtn').onclick = async () => {
+    state.level = $('levelSelect').value;
+    state.dailyGoalMinutes = Math.max(5, Number($('dailyGoalInput').value) || 15);
+    try {
+      const res = await api.updateAuthProfile({
+        name: $('settingsNameInput').value.trim() || state.user?.name,
+        bio: $('settingsBioInput').value.trim(),
+        english_level: state.level,
+        daily_goal_minutes: state.dailyGoalMinutes
+      });
+      state.user = res.user;
+      renderProfileCard();
+    } catch {}
+    checkApiKeyBanner();
+    $('settingsModal').classList.add('hidden');
+    showToast('Saved! ✅');
+    loadDashboard();
+  };
+
+  $('closeReportModalBtn').onclick = () => $('reportModal').classList.add('hidden');
+}
+
+async function bootstrap() {
+  notifController = createNotificationsController({
+    showToast,
+    speakText,
+    onStatsUpdated: loadDashboard,
+    onStartQuickSpeaking: () => startPracticeCall('ai_call', 'daily_friend')
+  });
+
+  chatController = createChatController({
+    showToast,
+    switchView,
+    getCurrentUser: () => state.user
+  });
+
+  bindEvents();
+  notifController.bindEvents();
+  chatController.bindEvents();
+
+  try {
+    const h = await api.health();
+    state.hasServerKey = Boolean(h.hasServerKey);
+  } catch {}
+
+  try {
+    const fb = await api.getFirebaseConfig();
+    if (fb.enabled && fb.config) {
+      await initFirebasePhoneAuth(fb.config);
+    }
+  } catch {}
+
+  // Check if user already has a valid OTP-verified session token
+  if (getAuthToken()) {
+    try {
+      const me = await api.getMe();
+      state.user = me.user;
+      state.level = me.user.english_level || 'beginner';
+      state.accent = me.user.preferred_accent || 'US';
+      state.speed = Number(me.user.speaking_speed) || 1.0;
+      state.dailyGoalMinutes = me.user.daily_goal_minutes || 15;
+      chatController.updateUnreadBadge(me.unreadChatCount || 0);
+      await unlockAuthenticatedApp();
+      return;
+    } catch {
+      setAuthToken('');
+    }
+  }
+
+  // Otherwise show OTP Auth Gate
+  $('authGate').classList.remove('hidden');
+  $('appShell').classList.add('hidden');
+}
+
+bootstrap();

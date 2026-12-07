@@ -1,0 +1,20 @@
+{
+  "name": "english-coach-ai",
+  "version": "1.0.0",
+  "description": "Personal AI English Speaking Coach powered by OpenAI Whisper, GPT, and TTS",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "multer": "^1.4.5-lts.1",
+    "openai": "^4.77.0",
+    "socket.io": "^4.8.4",
+    "web-push": "^4.0.0"
+  }
+}

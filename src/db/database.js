@@ -1,0 +1,717 @@
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { DatabaseSync } = require('node:sqlite');
+
+const DATA_DIR = path.join(__dirname, '..', '..', 'data');
+const UPLOADS_DIR = path.join(__dirname, '..', '..', 'public', 'uploads');
+if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+
+const DB_PATH = path.join(DATA_DIR, 'speakup_v2.db');
+const db = new DatabaseSync(DB_PATH);
+
+// Initialize schema
+const schemaSql = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
+db.exec(schemaSql);
+
+const DEFAULT_USER_ID = 'default-user';
+
+function seedVerifiedCommunityMembers() {
+  const seeds = [
+    {
+      id: 'member-priya',
+      phone: '+910000000001',
+      name: 'Priya Sharma',
+      avatar_url: 'https://api.dicebear.com/9.x/avataaars/svg?seed=Priya',
+      bio: 'Preparing for tech interviews & daily English fluency 🚀',
+      english_level: 'intermediate',
+      is_online: 1
+    },
+    {
+      id: 'member-rohan',
+      phone: '+910000000002',
+      name: 'Rohan Verma',
+      avatar_url: 'https://api.dicebear.com/9.x/avataaars/svg?seed=Rohan',
+      bio: 'Practicing 15 mins daily for confident office standups 💼',
+      english_level: 'beginner',
+      is_online: 1
+    },
+    {
+      id: 'member-ananya',
+      phone: '+910000000003',
+      name: 'Ananya Patel',
+      avatar_url: 'https://api.dicebear.com/9.x/avataaars/svg?seed=Ananya',
+      bio: 'IELTS Band 8 aspirant • Happy to practice speaking calls 🎧',
+      english_level: 'advanced',
+      is_online: 0
+    }
+  ];
+
+  for (const s of seeds) {
+    const exists = db.prepare('SELECT id FROM Users WHERE id = ?').get(s.id);
+    if (!exists) {
+      db.prepare(`
+        INSERT INTO Users (id, phone_e164, is_verified, name, avatar_url, bio, english_level, is_online)
+        VALUES (?, ?, 1, ?, ?, ?, ?, ?)
+      `).run(s.id, s.phone, s.name, s.avatar_url, s.bio, s.english_level, s.is_online);
+      ensureNotificationPrefs(s.id);
+    }
+  }
+}
+
+function ensureNotificationPrefs(userId) {
+  const prefs = db.prepare('SELECT user_id FROM NotificationPreferences WHERE user_id = ?').get(userId);
+  if (!prefs) {
+    db.prepare(`
+      INSERT INTO NotificationPreferences (user_id, enabled, active_start_hour, active_end_hour, max_per_day, timezone)
+      VALUES (?, 1, 9, 22, 10, 'Asia/Kolkata')
+    `).run(userId);
+  }
+}
+
+seedVerifiedCommunityMembers();
+
+function sanitizePublicUser(u) {
+  if (!u) return null;
+  return {
+    id: u.id,
+    is_verified: Boolean(u.is_verified),
+    name: u.name,
+    avatar_url: u.avatar_url || `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(u.name || 'User')}`,
+    bio: u.bio || '',
+    english_level: u.english_level || 'beginner',
+    is_online: Boolean(u.is_online),
+    last_seen_at: u.last_seen_at
+  };
+}
+
+function getTodayDateString(timezone = 'Asia/Kolkata') {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+const repo = {
+  DEFAULT_USER_ID,
+  sanitizePublicUser,
+
+  // ==========================================================================
+  // 1. AUTH & USERS
+  // ==========================================================================
+  getUser(userId) {
+    return db.prepare('SELECT * FROM Users WHERE id = ?').get(userId);
+  },
+
+  getUserByToken(token) {
+    if (!token) return null;
+    return db.prepare('SELECT * FROM Users WHERE auth_token = ? AND is_verified = 1').get(token);
+  },
+
+  getUserByPhone(phoneE164) {
+    return db.prepare('SELECT * FROM Users WHERE phone_e164 = ?').get(phoneE164);
+  },
+
+  createOrVerifyPhoneUser(phoneE164) {
+    let user = this.getUserByPhone(phoneE164);
+    const token = crypto.randomBytes(32).toString('hex');
+    let isNewUser = false;
+
+    if (!user) {
+      isNewUser = true;
+      const id = crypto.randomUUID();
+      const defaultName = `Member ${phoneE164.slice(-4)}`;
+      const avatar = `https://api.dicebear.com/9.x/avataaars/svg?seed=${id.slice(0, 8)}`;
+      db.prepare(`
+        INSERT INTO Users (id, phone_e164, is_verified, name, avatar_url, auth_token, is_online)
+        VALUES (?, ?, 1, ?, ?, ?, 1)
+      `).run(id, phoneE164, defaultName, avatar, token);
+      ensureNotificationPrefs(id);
+      user = this.getUser(id);
+    } else {
+      db.prepare(`
+        UPDATE Users
+        SET is_verified = 1, auth_token = ?, is_online = 1, last_seen_at = datetime('now'), updated_at = datetime('now')
+        WHERE id = ?
+      `).run(token, user.id);
+      ensureNotificationPrefs(user.id);
+      user = this.getUser(user.id);
+    }
+    return { user, token, isNewUser };
+  },
+
+  updateUser(userId, fields = {}) {
+    const allowed = [
+      'name', 'avatar_url', 'bio', 'english_level', 'preferred_accent',
+      'speaking_speed', 'voice_id', 'timezone', 'daily_goal_minutes', 'is_online'
+    ];
+    const updates = [];
+    const values = [];
+    for (const key of allowed) {
+      if (fields[key] !== undefined) {
+        updates.push(`${key} = ?`);
+        values.push(fields[key]);
+      }
+    }
+    if (updates.length === 0) return this.getUser(userId);
+    updates.push(`updated_at = datetime('now')`);
+    values.push(userId);
+    db.prepare(`UPDATE Users SET ${updates.join(', ')} WHERE id = ?`).run(...values);
+    return this.getUser(userId);
+  },
+
+  setUserOnline(userId, online) {
+    db.prepare(`
+      UPDATE Users SET is_online = ?, last_seen_at = datetime('now') WHERE id = ?
+    `).run(online ? 1 : 0, userId);
+  },
+
+  // --- OTP Verifications ---
+  getLatestOtp(phoneE164) {
+    return db.prepare(`
+      SELECT * FROM OtpVerifications WHERE phone_e164 = ? ORDER BY created_at DESC LIMIT 1
+    `).get(phoneE164);
+  },
+
+  countRecentOtpRequests(phoneE164, windowMinutes = 15) {
+    const row = db.prepare(`
+      SELECT COUNT(*) as cnt FROM OtpVerifications
+      WHERE phone_e164 = ? AND created_at >= datetime('now', ?)
+    `).get(phoneE164, `-${windowMinutes} minutes`);
+    return row ? row.cnt : 0;
+  },
+
+  createOtpRecord({ phoneE164, otpHash, expiresAtIso, resendAvailableAtIso }) {
+    const id = crypto.randomUUID();
+    db.prepare(`
+      INSERT INTO OtpVerifications (id, phone_e164, otp_hash, expires_at, resend_available_at)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(id, phoneE164, otpHash, expiresAtIso, resendAvailableAtIso);
+    return id;
+  },
+
+  incrementOtpAttempts(id) {
+    db.prepare('UPDATE OtpVerifications SET attempts = attempts + 1 WHERE id = ?').run(id);
+  },
+
+  markOtpVerified(id) {
+    db.prepare(`UPDATE OtpVerifications SET verified_at = datetime('now') WHERE id = ?`).run(id);
+  },
+
+  // ==========================================================================
+  // 2. VERIFIED MEMBERS DIRECTORY, CHAT & MEDIA
+  // ==========================================================================
+  listVerifiedMembers(excludeUserId, searchQuery = '') {
+    const q = `%${String(searchQuery || '').trim().toLowerCase()}%`;
+    const rows = db.prepare(`
+      SELECT * FROM Users
+      WHERE is_verified = 1
+        AND id != ?
+        AND (lower(name) LIKE ? OR lower(english_level) LIKE ? OR lower(bio) LIKE ?)
+      ORDER BY is_online DESC, last_seen_at DESC
+      LIMIT 100
+    `).all(excludeUserId, q, q, q);
+
+    return rows.map(u => ({
+      ...sanitizePublicUser(u),
+      isBlocked: this.isBlocked(excludeUserId, u.id)
+    }));
+  },
+
+  getOrCreateThread(userId1, userId2) {
+    const [a, b] = [userId1, userId2].sort();
+    let thread = db.prepare('SELECT * FROM ChatThreads WHERE user_a_id = ? AND user_b_id = ?').get(a, b);
+    if (!thread) {
+      const id = crypto.randomUUID();
+      db.prepare('INSERT INTO ChatThreads (id, user_a_id, user_b_id) VALUES (?, ?, ?)').run(id, a, b);
+      thread = db.prepare('SELECT * FROM ChatThreads WHERE id = ?').get(id);
+    }
+    return thread;
+  },
+
+  getThreadById(threadId) {
+    return db.prepare('SELECT * FROM ChatThreads WHERE id = ?').get(threadId);
+  },
+
+  listRecentThreads(userId) {
+    const threads = db.prepare(`
+      SELECT * FROM ChatThreads
+      WHERE (user_a_id = ? OR user_b_id = ?) AND last_message_preview IS NOT NULL
+      ORDER BY last_message_at DESC
+      LIMIT 50
+    `).all(userId, userId);
+
+    return threads.map(t => {
+      const peerId = t.user_a_id === userId ? t.user_b_id : t.user_a_id;
+      const peer = sanitizePublicUser(this.getUser(peerId));
+      const unreadRow = db.prepare(`
+        SELECT COUNT(*) as cnt FROM ChatMessages
+        WHERE thread_id = ? AND sender_id != ? AND status != 'read' AND deleted_for_everyone = 0
+      `).get(t.id, userId);
+      const isMuted = t.user_a_id === userId ? Boolean(t.muted_by_a) : Boolean(t.muted_by_b);
+
+      return {
+        id: t.id,
+        peer,
+        lastMessagePreview: t.last_message_preview,
+        lastMessageAt: t.last_message_at,
+        unreadCount: unreadRow ? unreadRow.cnt : 0,
+        isMuted,
+        isBlocked: this.isBlocked(userId, peerId)
+      };
+    });
+  },
+
+  getTotalUnreadCount(userId) {
+    const row = db.prepare(`
+      SELECT COUNT(*) as cnt FROM ChatMessages m
+      JOIN ChatThreads t ON m.thread_id = t.id
+      WHERE (t.user_a_id = ? OR t.user_b_id = ?)
+        AND m.sender_id != ?
+        AND m.status != 'read'
+        AND m.deleted_for_everyone = 0
+    `).get(userId, userId, userId);
+    return row ? row.cnt : 0;
+  },
+
+  toggleMuteThread(threadId, userId) {
+    const t = this.getThreadById(threadId);
+    if (!t) return null;
+    if (t.user_a_id === userId) {
+      const next = t.muted_by_a ? 0 : 1;
+      db.prepare('UPDATE ChatThreads SET muted_by_a = ? WHERE id = ?').run(next, threadId);
+      return Boolean(next);
+    } else if (t.user_b_id === userId) {
+      const next = t.muted_by_b ? 0 : 1;
+      db.prepare('UPDATE ChatThreads SET muted_by_b = ? WHERE id = ?').run(next, threadId);
+      return Boolean(next);
+    }
+    return false;
+  },
+
+  addChatMessage({ threadId, senderId, messageType = 'text', content = '', replyToId = null, media = null }) {
+    const id = crypto.randomUUID();
+    db.prepare(`
+      INSERT INTO ChatMessages (id, thread_id, sender_id, message_type, content, reply_to_id, status)
+      VALUES (?, ?, ?, ?, ?, ?, 'sent')
+    `).run(id, threadId, senderId, messageType, content, replyToId);
+
+    if (media) {
+      const mediaId = crypto.randomUUID();
+      db.prepare(`
+        INSERT INTO MediaAttachments (id, message_id, uploader_id, file_url, mime_type, size_bytes, caption)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(mediaId, id, senderId, media.fileUrl, media.mimeType, media.sizeBytes || 0, media.caption || '');
+    }
+
+    const preview =
+      messageType === 'image'
+        ? `📷 ${content || 'Photo'}`
+        : messageType === 'call_event'
+        ? content
+        : String(content || '').slice(0, 80);
+
+    db.prepare(`
+      UPDATE ChatThreads
+      SET last_message_preview = ?, last_message_at = datetime('now')
+      WHERE id = ?
+    `).run(preview, threadId);
+
+    return this.getChatMessage(id);
+  },
+
+  getChatMessage(messageId) {
+    const m = db.prepare('SELECT * FROM ChatMessages WHERE id = ?').get(messageId);
+    if (!m) return null;
+    const media = db.prepare('SELECT * FROM MediaAttachments WHERE message_id = ?').get(m.id);
+    let replyTo = null;
+    if (m.reply_to_id) {
+      const orig = db.prepare('SELECT id, sender_id, message_type, content, deleted_for_everyone FROM ChatMessages WHERE id = ?').get(m.reply_to_id);
+      if (orig) {
+        replyTo = {
+          id: orig.id,
+          senderId: orig.sender_id,
+          content: orig.deleted_for_everyone ? 'This message was deleted' : (orig.content || '📷 Photo')
+        };
+      }
+    }
+    return {
+      ...m,
+      reactions: JSON.parse(m.reactions_json || '{}'),
+      deletedForUsers: JSON.parse(m.deleted_for_users_json || '[]'),
+      media: media || null,
+      replyTo
+    };
+  },
+
+  getThreadMessages(threadId, viewerId, limit = 80) {
+    const rows = db.prepare(`
+      SELECT id FROM ChatMessages WHERE thread_id = ? ORDER BY created_at DESC LIMIT ?
+    `).all(threadId, limit).reverse();
+
+    return rows
+      .map(r => this.getChatMessage(r.id))
+      .filter(m => m && !m.deletedForUsers.includes(viewerId));
+  },
+
+  markThreadRead(threadId, readerId) {
+    db.prepare(`
+      UPDATE ChatMessages SET status = 'read'
+      WHERE thread_id = ? AND sender_id != ? AND status != 'read'
+    `).run(threadId, readerId);
+  },
+
+  markMessageDelivered(messageId) {
+    db.prepare(`UPDATE ChatMessages SET status = 'delivered' WHERE id = ? AND status = 'sent'`).run(messageId);
+  },
+
+  toggleMessageReaction(messageId, userId, emoji) {
+    const m = db.prepare('SELECT reactions_json FROM ChatMessages WHERE id = ?').get(messageId);
+    if (!m) return null;
+    const reactions = JSON.parse(m.reactions_json || '{}');
+    if (reactions[userId] === emoji) delete reactions[userId];
+    else reactions[userId] = emoji;
+    db.prepare('UPDATE ChatMessages SET reactions_json = ? WHERE id = ?').run(JSON.stringify(reactions), messageId);
+    return this.getChatMessage(messageId);
+  },
+
+  deleteMessage(messageId, userId, scope = 'me') {
+    const m = db.prepare('SELECT * FROM ChatMessages WHERE id = ?').get(messageId);
+    if (!m) return null;
+    if (scope === 'everyone' && m.sender_id === userId) {
+      db.prepare(`
+        UPDATE ChatMessages SET deleted_for_everyone = 1, content = 'This message was deleted' WHERE id = ?
+      `).run(messageId);
+    } else {
+      const arr = JSON.parse(m.deleted_for_users_json || '[]');
+      if (!arr.includes(userId)) arr.push(userId);
+      db.prepare('UPDATE ChatMessages SET deleted_for_users_json = ? WHERE id = ?').run(JSON.stringify(arr), messageId);
+    }
+    return this.getChatMessage(messageId);
+  },
+
+  // --- Safety: Block & Report ---
+  blockUser(blockerId, blockedId, { reason = '', isReport = false } = {}) {
+    db.prepare(`
+      INSERT INTO BlockedUsers (blocker_id, blocked_id, reason, is_report)
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT(blocker_id, blocked_id) DO UPDATE SET
+        reason = excluded.reason,
+        is_report = MAX(is_report, excluded.is_report)
+    `).run(blockerId, blockedId, reason, isReport ? 1 : 0);
+  },
+
+  unblockUser(blockerId, blockedId) {
+    db.prepare('DELETE FROM BlockedUsers WHERE blocker_id = ? AND blocked_id = ?').run(blockerId, blockedId);
+  },
+
+  isBlocked(userA, userB) {
+    const row = db.prepare(`
+      SELECT 1 FROM BlockedUsers
+      WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)
+      LIMIT 1
+    `).get(userA, userB, userB, userA);
+    return Boolean(row);
+  },
+
+  // --- Call Logs (P2P WebRTC) ---
+  createCallLog({ threadId, callerId, calleeId, callType }) {
+    const id = crypto.randomUUID();
+    db.prepare(`
+      INSERT INTO CallLogs (id, thread_id, caller_id, callee_id, call_type, status)
+      VALUES (?, ?, ?, ?, ?, 'ringing')
+    `).run(id, threadId, callerId, calleeId, callType);
+    return db.prepare('SELECT * FROM CallLogs WHERE id = ?').get(id);
+  },
+
+  updateCallLog(callId, { status, durationSeconds = 0 }) {
+    db.prepare(`
+      UPDATE CallLogs
+      SET status = ?, duration_seconds = ?, ended_at = datetime('now')
+      WHERE id = ?
+    `).run(status, Math.max(0, Math.round(durationSeconds || 0)), callId);
+    return db.prepare('SELECT * FROM CallLogs WHERE id = ?').get(callId);
+  },
+
+  // ==========================================================================
+  // 3. AI ENGLISH COACH (Notifications, Sessions, Transcripts, Mistakes, Vocab, Streaks)
+  // ==========================================================================
+  getNotificationPrefs(userId) {
+    ensureNotificationPrefs(userId);
+    return db.prepare('SELECT * FROM NotificationPreferences WHERE user_id = ?').get(userId);
+  },
+
+  getAllActiveNotificationPrefs() {
+    return db.prepare('SELECT * FROM NotificationPreferences WHERE enabled = 1 AND quiet_dnd_enabled = 0').all();
+  },
+
+  updateNotificationPrefs(userId, fields = {}) {
+    ensureNotificationPrefs(userId);
+    const allowed = [
+      'enabled', 'active_start_hour', 'active_end_hour', 'quiet_dnd_enabled',
+      'max_per_day', 'timezone', 'push_subscription_json', 'last_rotation_index', 'last_sent_at'
+    ];
+    const updates = [];
+    const values = [];
+    for (const key of allowed) {
+      if (fields[key] !== undefined) {
+        updates.push(`${key} = ?`);
+        values.push(fields[key]);
+      }
+    }
+    if (updates.length === 0) return this.getNotificationPrefs(userId);
+    updates.push(`updated_at = datetime('now')`);
+    values.push(userId);
+    db.prepare(`UPDATE NotificationPreferences SET ${updates.join(', ')} WHERE user_id = ?`).run(...values);
+    return this.getNotificationPrefs(userId);
+  },
+
+  createNotificationLog({ userId, type, title, body, payload, deliveryStatus = 'sent' }) {
+    const id = crypto.randomUUID();
+    db.prepare(`
+      INSERT INTO HourlyNotificationLogs (id, user_id, notification_type, title, body, payload_json, delivery_status)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(id, userId, type, title, body, JSON.stringify(payload || {}), deliveryStatus);
+    return this.getNotificationLog(id);
+  },
+
+  getNotificationLog(id) {
+    const row = db.prepare('SELECT * FROM HourlyNotificationLogs WHERE id = ?').get(id);
+    if (!row) return null;
+    return { ...row, payload: JSON.parse(row.payload_json || '{}') };
+  },
+
+  getRecentNotifications(userId, limit = 15) {
+    const rows = db.prepare(`
+      SELECT * FROM HourlyNotificationLogs WHERE user_id = ? ORDER BY created_at DESC LIMIT ?
+    `).all(userId, limit);
+    return rows.map(r => ({ ...r, payload: JSON.parse(r.payload_json || '{}') }));
+  },
+
+  countNotificationsToday(userId) {
+    const row = db.prepare(`
+      SELECT COUNT(*) as cnt FROM HourlyNotificationLogs
+      WHERE user_id = ? AND date(created_at) = date('now')
+    `).get(userId);
+    return row ? row.cnt : 0;
+  },
+
+  markNotificationCompleted(id, userId) {
+    db.prepare(`
+      UPDATE HourlyNotificationLogs
+      SET opened_at = COALESCE(opened_at, datetime('now')), completed_at = datetime('now')
+      WHERE id = ? AND user_id = ?
+    `).run(id, userId);
+    this.recordDailyActivity(userId, { microPromptsCompleted: 1, speakingSeconds: 30 });
+    return this.getNotificationLog(id);
+  },
+
+  createSession({ userId, mode, scenario }) {
+    const id = crypto.randomUUID();
+    db.prepare(`
+      INSERT INTO Sessions (id, user_id, mode, scenario, status)
+      VALUES (?, ?, ?, ?, 'active')
+    `).run(id, userId, mode, scenario || null);
+    return this.getSession(id);
+  },
+
+  getSession(sessionId) {
+    const row = db.prepare('SELECT * FROM Sessions WHERE id = ?').get(sessionId);
+    if (!row) return null;
+    return { ...row, summary: row.summary_json ? JSON.parse(row.summary_json) : null };
+  },
+
+  getRecentSessions(userId, limit = 10) {
+    const rows = db.prepare(`
+      SELECT * FROM Sessions WHERE user_id = ? ORDER BY started_at DESC LIMIT ?
+    `).all(userId, limit);
+    return rows.map(r => ({ ...r, summary: r.summary_json ? JSON.parse(r.summary_json) : null }));
+  },
+
+  completeSession(sessionId, { durationSeconds, grammarScore, fluencyScore, avgWpm, totalFillerWords, summary }) {
+    db.prepare(`
+      UPDATE Sessions
+      SET status = 'completed',
+          ended_at = datetime('now'),
+          duration_seconds = ?,
+          grammar_score = ?,
+          fluency_score = ?,
+          avg_wpm = ?,
+          total_filler_words = ?,
+          summary_json = ?
+      WHERE id = ?
+    `).run(
+      Math.max(1, Math.round(durationSeconds || 0)),
+      grammarScore ?? null,
+      fluencyScore ?? null,
+      avgWpm ?? null,
+      totalFillerWords ?? 0,
+      JSON.stringify(summary || {}),
+      sessionId
+    );
+    const session = this.getSession(sessionId);
+    if (session) {
+      this.recordDailyActivity(session.user_id, {
+        speakingSeconds: Math.max(10, Math.round(durationSeconds || 30)),
+        sessionsCompleted: 1
+      });
+    }
+    return session;
+  },
+
+  addTranscript({ sessionId, role, content, audioDurationSec = null, wpm = null, fillerWords = null, correction = null }) {
+    const id = crypto.randomUUID();
+    db.prepare(`
+      INSERT INTO Transcripts (id, session_id, role, content, audio_duration_sec, wpm, filler_words_json, correction_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id, sessionId, role, content, audioDurationSec, wpm,
+      fillerWords ? JSON.stringify(fillerWords) : null,
+      correction ? JSON.stringify(correction) : null
+    );
+    return this.getTranscript(id);
+  },
+
+  getTranscript(id) {
+    const row = db.prepare('SELECT * FROM Transcripts WHERE id = ?').get(id);
+    if (!row) return null;
+    return {
+      ...row,
+      fillerWords: row.filler_words_json ? JSON.parse(row.filler_words_json) : [],
+      correction: row.correction_json ? JSON.parse(row.correction_json) : null
+    };
+  },
+
+  updateTranscriptCorrection(id, { wpm, fillerWords, correction }) {
+    db.prepare(`
+      UPDATE Transcripts
+      SET wpm = COALESCE(?, wpm), filler_words_json = ?, correction_json = ?
+      WHERE id = ?
+    `).run(wpm ?? null, JSON.stringify(fillerWords || []), JSON.stringify(correction || {}), id);
+    return this.getTranscript(id);
+  },
+
+  getSessionTranscripts(sessionId) {
+    const rows = db.prepare('SELECT * FROM Transcripts WHERE session_id = ? ORDER BY created_at ASC').all(sessionId);
+    return rows.map(r => ({
+      ...r,
+      fillerWords: r.filler_words_json ? JSON.parse(r.filler_words_json) : [],
+      correction: r.correction_json ? JSON.parse(r.correction_json) : null
+    }));
+  },
+
+  logMistake({ userId, sessionId = null, category, originalText, correctedText, betterAlternative = null, quickTip = null }) {
+    if (!originalText || !correctedText) return null;
+    const normOrig = originalText.trim();
+    const normCorr = correctedText.trim();
+    if (normOrig.toLowerCase() === normCorr.toLowerCase()) return null;
+
+    const existing = db.prepare(`
+      SELECT id FROM MistakeLogs WHERE user_id = ? AND lower(original_text) = lower(?) AND mastered = 0
+    `).get(userId, normOrig);
+
+    if (existing) {
+      db.prepare(`
+        UPDATE MistakeLogs SET occurrences = occurrences + 1, last_seen_at = datetime('now'), quick_tip = COALESCE(?, quick_tip)
+        WHERE id = ?
+      `).run(quickTip, existing.id);
+      return existing.id;
+    }
+
+    const id = crypto.randomUUID();
+    db.prepare(`
+      INSERT INTO MistakeLogs (id, user_id, session_id, category, original_text, corrected_text, better_alternative, quick_tip)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, userId, sessionId, category || 'grammar', normOrig, normCorr, betterAlternative, quickTip);
+    return id;
+  },
+
+  getActiveMistakes(userId, limit = 30) {
+    return db.prepare(`
+      SELECT * FROM MistakeLogs WHERE user_id = ? AND mastered = 0
+      ORDER BY occurrences DESC, last_seen_at DESC LIMIT ?
+    `).all(userId, limit);
+  },
+
+  getWeaknessSummary(userId) {
+    const categories = db.prepare(`
+      SELECT category, COUNT(*) as count, SUM(occurrences) as total_hits
+      FROM MistakeLogs WHERE user_id = ? AND mastered = 0
+      GROUP BY category ORDER BY total_hits DESC LIMIT 4
+    `).all(userId);
+    const recent = this.getActiveMistakes(userId, 5);
+    return { categories, recent };
+  },
+
+  markMistakeMastered(id, userId) {
+    db.prepare('UPDATE MistakeLogs SET mastered = 1 WHERE id = ? AND user_id = ?').run(id, userId);
+  },
+
+  addVocabulary({ userId, sessionId = null, wordOrPhrase, meaning, exampleSentence, source = 'session' }) {
+    if (!wordOrPhrase || !meaning) return null;
+    const existing = db.prepare(`
+      SELECT id FROM VocabularyBank WHERE user_id = ? AND lower(word_or_phrase) = lower(?)
+    `).get(userId, wordOrPhrase.trim());
+    if (existing) return existing.id;
+
+    const id = crypto.randomUUID();
+    db.prepare(`
+      INSERT INTO VocabularyBank (id, user_id, session_id, word_or_phrase, meaning, example_sentence, source)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(id, userId, sessionId, wordOrPhrase.trim(), meaning.trim(), (exampleSentence || '').trim(), source);
+    return id;
+  },
+
+  getVocabulary(userId, limit = 40) {
+    return db.prepare('SELECT * FROM VocabularyBank WHERE user_id = ? ORDER BY created_at DESC LIMIT ?').all(userId, limit);
+  },
+
+  recordDailyActivity(userId, { speakingSeconds = 0, sessionsCompleted = 0, microPromptsCompleted = 0 }) {
+    const user = this.getUser(userId);
+    const dateStr = getTodayDateString(user?.timezone || 'Asia/Kolkata');
+    db.prepare(`
+      INSERT INTO DailyStreaks (user_id, practice_date, speaking_seconds, sessions_completed, micro_prompts_completed)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(user_id, practice_date) DO UPDATE SET
+        speaking_seconds = speaking_seconds + excluded.speaking_seconds,
+        sessions_completed = sessions_completed + excluded.sessions_completed,
+        micro_prompts_completed = micro_prompts_completed + excluded.micro_prompts_completed,
+        updated_at = datetime('now')
+    `).run(userId, dateStr, Math.max(0, Math.round(speakingSeconds)), sessionsCompleted, microPromptsCompleted);
+  },
+
+  getStreakStats(userId) {
+    const user = this.getUser(userId);
+    const todayStr = getTodayDateString(user?.timezone || 'Asia/Kolkata');
+    const rows = db.prepare('SELECT * FROM DailyStreaks WHERE user_id = ? ORDER BY practice_date DESC LIMIT 60').all(userId);
+
+    const todayRow = rows.find(r => r.practice_date === todayStr) || {
+      speaking_seconds: 0, sessions_completed: 0, micro_prompts_completed: 0
+    };
+
+    let streak = 0;
+    const dateSet = new Set(rows.map(r => r.practice_date));
+    let cursor = new Date(`${todayStr}T12:00:00Z`);
+    if (!dateSet.has(todayStr)) cursor.setUTCDate(cursor.getUTCDate() - 1);
+    while (dateSet.has(cursor.toISOString().slice(0, 10))) {
+      streak += 1;
+      cursor.setUTCDate(cursor.getUTCDate() - 1);
+    }
+
+    return {
+      currentStreak: streak,
+      todayMinutes: Math.round((todayRow.speaking_seconds || 0) / 60),
+      todaySeconds: todayRow.speaking_seconds || 0,
+      todaySessions: todayRow.sessions_completed || 0,
+      todayMicroPrompts: todayRow.micro_prompts_completed || 0,
+      dailyGoalMinutes: user?.daily_goal_minutes || 15,
+      totalSessions: rows.reduce((s, r) => s + (r.sessions_completed || 0), 0),
+      totalMicroPrompts: rows.reduce((s, r) => s + (r.micro_prompts_completed || 0), 0),
+      totalMinutes: Math.round(rows.reduce((s, r) => s + (r.speaking_seconds || 0), 0) / 60)
+    };
+  }
+};
+
+module.exports = { db, repo, DATA_DIR, UPLOADS_DIR };

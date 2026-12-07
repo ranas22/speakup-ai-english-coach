@@ -1,0 +1,57 @@
+require('dotenv').config();
+const http = require('http');
+const express = require('express');
+const path = require('path');
+const { Server } = require('socket.io');
+
+const { hasServerApiKey } = require('./src/services/openaiClient');
+const { startHourlyScheduler } = require('./src/services/notificationService');
+const { attachSocketServer } = require('./src/services/socketService');
+
+const authRoutes = require('./src/routes/authRoutes');
+const chatRoutes = require('./src/routes/chatRoutes');
+const sessionRoutes = require('./src/routes/sessionRoutes');
+const realtimeRoutes = require('./src/routes/realtimeRoutes');
+const notificationRoutes = require('./src/routes/notificationRoutes');
+const progressRoutes = require('./src/routes/progressRoutes');
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: { origin: '*' },
+  maxHttpBufferSize: 5e6
+});
+
+app.set('io', io);
+attachSocketServer(io);
+
+const PORT = process.env.PORT || 3000;
+
+app.use(express.json({ limit: '12mb' }));
+app.use(express.static(path.join(__dirname, 'public')));
+
+// Health & Config status
+app.get('/api/health', (req, res) => {
+  res.json({
+    ok: true,
+    hasServerKey: hasServerApiKey(),
+    timestamp: new Date().toISOString()
+  });
+});
+
+// Auth & Verified Members Chat Routes
+app.use('/api/auth', authRoutes);
+app.use('/api/chat', chatRoutes);
+
+// AI Voice Coach Routes
+app.use('/api/sessions', sessionRoutes);
+app.use('/api/realtime', realtimeRoutes);
+app.use('/api/notifications', notificationRoutes);
+app.use('/api/progress', progressRoutes);
+
+// Boot Background Hourly Micro-Practice Worker
+startHourlyScheduler();
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`SpeakUp AI (Voice Coach + Verified Chat + P2P Calls) running on port ${PORT}`);
+});
