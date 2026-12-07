@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { playLoudBase64Mp3, stopLoudAudio } from './loudAudio.js';
 
 const $ = id => document.getElementById(id);
 
@@ -38,14 +39,7 @@ export function createLessonsController({ showToast, speakText, switchView, onPr
 
   function playBase64(b64) {
     if (!b64) return;
-    try {
-      if (activeAudio) {
-        activeAudio.pause();
-        activeAudio = null;
-      }
-      activeAudio = new Audio(`data:audio/mp3;base64,${b64}`);
-      activeAudio.play().catch(() => {});
-    } catch {}
+    playLoudBase64Mp3(b64, { gainLevel: 1.8 });
   }
 
   async function toggleLessonRecording(btnEl, onBlobReady) {
@@ -594,7 +588,7 @@ export function createLessonsController({ showToast, speakText, switchView, onPr
 
   function bindEvents() {
     $('lpBackBtn').onclick = () => {
-      if (activeAudio) activeAudio.pause();
+      stopLoudAudio();
       switchView('home');
       loadModulesList();
     };

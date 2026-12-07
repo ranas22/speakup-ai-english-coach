@@ -1,4 +1,5 @@
 import { api, getAuthToken, setAuthToken } from './api.js';
+import { playLoudBase64Mp3 } from './loudAudio.js';
 import { initFirebasePhoneAuth, isFirebasePhoneReady, sendFirebaseSmsOtp, confirmFirebaseSmsOtp } from './firebaseAuth.js';
 import { VoiceAudioEngine } from './audioEngine.js';
 import { createNotificationsController } from './notificationsUI.js';
@@ -101,6 +102,25 @@ function switchView(viewName) {
 
 function checkApiKeyBanner() {}
 
+const SAVED_LOGIN_KEY = 'speakup_saved_login_v2';
+
+function getSavedLogin() {
+  try {
+    return JSON.parse(localStorage.getItem(SAVED_LOGIN_KEY) || 'null');
+  } catch {
+    return null;
+  }
+}
+
+function saveLoginCreds(partial) {
+  const prev = getSavedLogin() || {};
+  localStorage.setItem(SAVED_LOGIN_KEY, JSON.stringify({ ...prev, ...partial }));
+}
+
+function clearSavedLogin() {
+  localStorage.removeItem(SAVED_LOGIN_KEY);
+}
+
 async function speakText(text, btnEl = null) {
   if (!text) return;
   const prev = btnEl ? btnEl.textContent : null;
@@ -111,7 +131,7 @@ async function speakText(text, btnEl = null) {
   try {
     const { audioBase64 } = await api.tts({ text, accent: state.accent, speed: state.speed });
     if (audioEngine) audioEngine.playAiAudio(audioBase64);
-    else if (audioBase64) new Audio(`data:audio/mp3;base64,${audioBase64}`).play().catch(() => {});
+    else if (audioBase64) playLoudBase64Mp3(audioBase64, { gainLevel: 1.8 });
   } catch (err) {
     showToast(err.message);
   } finally {
@@ -159,6 +179,13 @@ async function handleRequestOtp() {
     const res = await api.directLogin({ countryCode: cc, mobileNumber: mobile });
     setAuthToken(res.token);
     state.user = res.user;
+    saveLoginCreds({
+      countryCode: cc,
+      mobileNumber: mobile,
+      name: res.user?.name,
+      bio: res.user?.bio,
+      english_level: res.user?.english_level
+    });
 
     if (res.isNewUser) {
       $('otpStepPhone').classList.add('hidden');
@@ -231,6 +258,7 @@ async function handleFinishProfileSetup() {
   try {
     const res = await api.updateAuthProfile({ name, english_level: level, bio });
     state.user = res.user;
+    saveLoginCreds({ name, english_level: level, bio });
     await unlockAuthenticatedApp();
   } catch (err) {
     showToast(err.message);
@@ -693,6 +721,7 @@ function bindEvents() {
   $('editProfileBtn').onclick = openSettingsModal;
   $('logoutBtn').onclick = () => {
     setAuthToken('');
+    clearSavedLogin();
     window.location.reload();
   };
 
@@ -769,7 +798,7 @@ async function bootstrap() {
     }
   } catch {}
 
-  // Check if user already has a valid OTP-verified session token
+  // Check if user already has a valid session token OR saved login (auto-reconnects seamlessly after server restarts!)
   if (getAuthToken()) {
     try {
       const me = await api.getMe();
@@ -786,7 +815,31 @@ async function bootstrap() {
     }
   }
 
-  // Otherwise show OTP Auth Gate
+  // Silent Auto-Reconnect if user previously logged in on this device
+  const saved = getSavedLogin();
+  if (saved && saved.mobileNumber) {
+    try {
+      const res = await api.directLogin({
+        countryCode: saved.countryCode || '+91',
+        mobileNumber: saved.mobileNumber
+      });
+      setAuthToken(res.token);
+      state.user = res.user;
+      if (saved.name && res.isNewUser) {
+        const prof = await api.updateAuthProfile({
+          name: saved.name,
+          bio: saved.bio || '',
+          english_level: saved.english_level || 'beginner'
+        }).catch(() => null);
+        if (prof?.user) state.user = prof.user;
+      }
+      state.level = state.user.english_level || 'beginner';
+      await unlockAuthenticatedApp();
+      return;
+    } catch {}
+  }
+
+  // Otherwise show Login Gate
   $('authGate').classList.remove('hidden');
   $('appShell').classList.add('hidden');
 }

@@ -6,6 +6,8 @@
  * - Mute / Unmute handling & graceful mic error handling
  */
 
+import { playLoudBase64Mp3, stopLoudAudio } from './loudAudio.js';
+
 export class VoiceAudioEngine {
   constructor({ canvasEl, onSpeechEnd, onBargeIn, onStateChange, onError }) {
     this.canvasEl = canvasEl;
@@ -91,11 +93,8 @@ export class VoiceAudioEngine {
   }
 
   stopAiPlayback() {
-    if (this.currentAiAudio) {
-      this.currentAiAudio.pause();
-      this.currentAiAudio.currentTime = 0;
-      this.currentAiAudio = null;
-    }
+    stopLoudAudio();
+    this.currentAiAudio = null;
     this.isAiSpeaking = false;
   }
 
@@ -106,27 +105,20 @@ export class VoiceAudioEngine {
       return;
     }
 
-    const audio = new Audio(`data:audio/mp3;base64,${base64Mp3}`);
-    this.currentAiAudio = audio;
     this.isAiSpeaking = true;
     this.bargeInFrames = 0;
     this.onStateChange?.('ai_speaking');
 
-    audio.onended = () => {
-      this.isAiSpeaking = false;
-      this.currentAiAudio = null;
-      this.onStateChange?.('idle');
-    };
-    audio.onerror = () => {
-      this.isAiSpeaking = false;
-      this.currentAiAudio = null;
-      this.onStateChange?.('idle');
-    };
-
-    audio.play().catch(() => {
-      // Autoplay blocked on mobile before user gesture
-      this.isAiSpeaking = false;
-      this.onStateChange?.('idle');
+    playLoudBase64Mp3(base64Mp3, {
+      gainLevel: 1.8,
+      onEnded: () => {
+        this.isAiSpeaking = false;
+        this.onStateChange?.('idle');
+      },
+      onError: () => {
+        this.isAiSpeaking = false;
+        this.onStateChange?.('idle');
+      }
     });
   }
 
