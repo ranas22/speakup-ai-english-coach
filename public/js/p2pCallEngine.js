@@ -1,14 +1,21 @@
 /**
- * Free Peer-to-Peer WebRTC Audio & Video Call Engine
- * Uses free public STUN servers + Socket.IO signaling (zero per-minute calling cost!)
+ * Free Peer-to-Peer WebRTC Audio & Video Call Engine (Mobile-Hardened)
+ * - Acquires mic/camera inside user click gesture (prevents mobile auto-hangup on Accept!)
+ * - Queues ICE candidates until remoteDescription is set (fixes 4G/5G race conditions)
+ * - Graceful video -> audio fallback if camera is unavailable
+ * - Free multi-STUN configuration (zero per-minute calling cost!)
  */
 
 const ICE_CONFIG = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
-    { urls: 'stun:stun2.l.google.com:19302' }
-  ]
+    { urls: 'stun:stun2.l.google.com:19302' },
+    { urls: 'stun:stun3.l.google.com:19302' },
+    { urls: 'stun:stun4.l.google.com:19302' },
+    { urls: 'stun:global.stun.twilio.com:3478' }
+  ],
+  iceCandidatePoolSize: 6
 };
 
 const $ = id => document.getElementById(id);
@@ -21,6 +28,7 @@ export class P2PCallEngine {
     this.pc = null;
     this.localStream = null;
     this.remoteStream = null;
+    this.pendingIceCandidates = [];
     this.callId = null;
     this.peer = null;
     this.callType = 'audio';
@@ -48,7 +56,7 @@ export class P2PCallEngine {
         const gain = this.ringCtx.createGain();
         osc.type = 'sine';
         osc.frequency.value = 520;
-        gain.gain.value = 0.08;
+        gain.gain.value = 0.09;
         osc.connect(gain);
         gain.connect(this.ringCtx.destination);
         osc.start();
@@ -71,31 +79,51 @@ export class P2PCallEngine {
   }
 
   async acquireMedia(callType) {
+    if (this.localStream) return true;
     try {
       const constraints = {
-        audio: { echoCancellation: true, noiseSuppression: true },
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
         video: callType === 'video' ? { facingMode: this.facingMode, width: { ideal: 640 }, height: { ideal: 480 } } : false
       };
       this.localStream = await navigator.mediaDevices.getUserMedia(constraints);
-      if (callType === 'video') {
-        $('p2pLocalVideo').srcObject = this.localStream;
-        $('p2pLocalVideo').classList.remove('hidden');
-      } else {
-        $('p2pLocalVideo').classList.add('hidden');
-      }
-      return true;
     } catch (err) {
-      this.showToast(`Camera/Mic permission denied: ${err.message}`);
-      return false;
+      // If video camera failed/denied, fall back gracefully to audio-only instead of cutting the call!
+      if (callType === 'video') {
+        try {
+          this.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          this.callType = 'audio';
+          this.showToast('Camera unavailable—continuing as Audio Call.');
+        } catch (audioErr) {
+          this.showToast(`Mic permission required: ${audioErr.message}`);
+          return false;
+        }
+      } else {
+        this.showToast(`Mic permission required: ${err.message}`);
+        return false;
+      }
     }
+
+    if (this.callType === 'video' && this.localStream.getVideoTracks().length > 0) {
+      $('p2pLocalVideo').srcObject = this.localStream;
+      $('p2pLocalVideo').classList.remove('hidden');
+    } else {
+      $('p2pLocalVideo').classList.add('hidden');
+    }
+    return true;
   }
 
   createPeerConnection() {
+    if (this.pc) {
+      try { this.pc.close(); } catch {}
+    }
+    this.pendingIceCandidates = [];
     this.pc = new RTCPeerConnection(ICE_CONFIG);
     this.remoteStream = new MediaStream();
 
-    $('p2pRemoteVideo').srcObject = this.remoteStream;
-    $('p2pRemoteAudio').srcObject = this.remoteStream;
+    const remoteVideo = $('p2pRemoteVideo');
+    const remoteAudio = $('p2pRemoteAudio');
+    remoteVideo.srcObject = this.remoteStream;
+    remoteAudio.srcObject = this.remoteStream;
 
     if (this.localStream) {
       this.localStream.getTracks().forEach(track => {
@@ -104,13 +132,23 @@ export class P2PCallEngine {
     }
 
     this.pc.ontrack = event => {
-      event.streams[0].getTracks().forEach(track => {
-        this.remoteStream.addTrack(track);
-      });
+      if (event.streams && event.streams[0]) {
+        event.streams[0].getTracks().forEach(track => {
+          if (!this.remoteStream.getTracks().some(t => t.id === track.id)) {
+            this.remoteStream.addTrack(track);
+          }
+        });
+      } else if (event.track) {
+        if (!this.remoteStream.getTracks().some(t => t.id === event.track.id)) {
+          this.remoteStream.addTrack(event.track);
+        }
+      }
+      remoteAudio.play().catch(() => {});
+      remoteVideo.play().catch(() => {});
     };
 
     this.pc.onicecandidate = event => {
-      if (event.candidate && this.peer?.id) {
+      if (event.candidate && this.peer?.id && this.callId) {
         this.socket.emit('webrtc:ice-candidate', {
           peerId: this.peer.id,
           callId: this.callId,
@@ -119,12 +157,26 @@ export class P2PCallEngine {
       }
     };
 
-    this.pc.onconnectionstatechange = () => {
-      const st = this.pc?.connectionState;
-      if (st === 'failed' || st === 'disconnected') {
-        this.showToast('Network unstable—attempting to reconnect...');
+    this.pc.oniceconnectionstatechange = () => {
+      const st = this.pc?.iceConnectionState;
+      if (st === 'connected' || st === 'completed') {
+        remoteAudio.play().catch(() => {});
+        remoteVideo.play().catch(() => {});
+      } else if (st === 'failed') {
+        this.showToast('Network unstable—reconnecting call...');
+        try { this.pc.restartIce(); } catch {}
       }
     };
+  }
+
+  async flushPendingIce() {
+    if (!this.pc || !this.pc.remoteDescription) return;
+    while (this.pendingIceCandidates.length > 0) {
+      const cand = this.pendingIceCandidates.shift();
+      try {
+        await this.pc.addIceCandidate(new RTCIceCandidate(cand));
+      } catch {}
+    }
   }
 
   showRingingOverlay({ peer, callType, direction }) {
@@ -167,14 +219,20 @@ export class P2PCallEngine {
     }, 1000);
   }
 
-  initiateCall({ threadId, peer, callType = 'audio' }) {
-    this.socket.emit('call:initiate', { threadId, peerId: peer.id, callType }, res => {
+  // Acquire mic/camera IMMEDIATELY inside caller's button tap so mobile browsers never block it on Accept!
+  async initiateCall({ threadId, peer, callType = 'audio' }) {
+    this.callType = callType;
+    const mediaOk = await this.acquireMedia(callType);
+    if (!mediaOk) return;
+
+    this.socket.emit('call:initiate', { threadId, peerId: peer.id, callType: this.callType }, res => {
       if (res?.error) {
         this.showToast(res.error);
+        this.cleanup();
         return;
       }
       this.callId = res.callId;
-      this.showRingingOverlay({ peer, callType, direction: 'outgoing' });
+      this.showRingingOverlay({ peer, callType: this.callType, direction: 'outgoing' });
     });
   }
 
@@ -201,8 +259,9 @@ export class P2PCallEngine {
   cleanup() {
     this.stopRingtone();
     clearInterval(this.timerId);
+    this.pendingIceCandidates = [];
     if (this.pc) {
-      this.pc.close();
+      try { this.pc.close(); } catch {}
       this.pc = null;
     }
     if (this.localStream) {
@@ -213,6 +272,7 @@ export class P2PCallEngine {
     this.micMuted = false;
     this.camOff = false;
     $('p2pMuteMicBtn').classList.remove('off');
+    $('p2pMuteMicBtn').textContent = '🎤';
     $('p2pToggleCamBtn').classList.remove('off');
     $('p2pCallOverlay').classList.add('hidden');
   }
@@ -226,33 +286,55 @@ export class P2PCallEngine {
 
     this.socket.on('call:accepted', async ({ callId }) => {
       if (callId !== this.callId) return;
-      const ok = await this.acquireMedia(this.callType);
-      if (!ok) {
+      try {
+        if (!this.localStream) {
+          const ok = await this.acquireMedia(this.callType);
+          if (!ok) {
+            this.hangup();
+            return;
+          }
+        }
+        this.createPeerConnection();
+        this.showActiveOverlay();
+        const offer = await this.pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: this.callType === 'video' });
+        await this.pc.setLocalDescription(offer);
+        this.socket.emit('webrtc:offer', { peerId: this.peer.id, callId, offer });
+      } catch (err) {
+        console.error('call:accepted WebRTC error:', err);
+        this.showToast('Connection error while starting call.');
         this.hangup();
-        return;
       }
-      this.createPeerConnection();
-      this.showActiveOverlay();
-      const offer = await this.pc.createOffer();
-      await this.pc.setLocalDescription(offer);
-      this.socket.emit('webrtc:offer', { peerId: this.peer.id, callId, offer });
     });
 
     this.socket.on('webrtc:offer', async ({ fromUserId, callId, offer }) => {
       if (!this.pc || callId !== this.callId) return;
-      await this.pc.setRemoteDescription(new RTCSessionDescription(offer));
-      const answer = await this.pc.createAnswer();
-      await this.pc.setLocalDescription(answer);
-      this.socket.emit('webrtc:answer', { peerId: fromUserId, callId, answer });
+      try {
+        await this.pc.setRemoteDescription(new RTCSessionDescription(offer));
+        await this.flushPendingIce();
+        const answer = await this.pc.createAnswer();
+        await this.pc.setLocalDescription(answer);
+        this.socket.emit('webrtc:answer', { peerId: fromUserId, callId, answer });
+      } catch (err) {
+        console.error('webrtc:offer error:', err);
+      }
     });
 
     this.socket.on('webrtc:answer', async ({ callId, answer }) => {
       if (!this.pc || callId !== this.callId) return;
-      await this.pc.setRemoteDescription(new RTCSessionDescription(answer));
+      try {
+        await this.pc.setRemoteDescription(new RTCSessionDescription(answer));
+        await this.flushPendingIce();
+      } catch (err) {
+        console.error('webrtc:answer error:', err);
+      }
     });
 
     this.socket.on('webrtc:ice-candidate', async ({ callId, candidate }) => {
       if (!this.pc || callId !== this.callId || !candidate) return;
+      if (!this.pc.remoteDescription) {
+        this.pendingIceCandidates.push(candidate);
+        return;
+      }
       try {
         await this.pc.addIceCandidate(new RTCIceCandidate(candidate));
       } catch {}
