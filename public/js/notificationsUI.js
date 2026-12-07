@@ -262,8 +262,43 @@ export function createNotificationsController({ showToast, speakText, onStatsUpd
     });
   }
 
+  async function autoSyncPushIfGranted() {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+    const chatBanner = $('chatPushPrompt');
+    if (Notification.permission === 'granted') {
+      chatBanner?.classList.add('hidden');
+      try {
+        const reg = await navigator.serviceWorker.register('/sw.js');
+        await navigator.serviceWorker.ready;
+        const { publicKey } = await api.getVapidKey();
+        const existing = await reg.pushManager.getSubscription();
+        if (existing) {
+          await api.subscribePush(existing.toJSON()).catch(async () => {
+            // Re-subscribe if server VAPID key rotated
+            await existing.unsubscribe().catch(() => {});
+            const fresh = await reg.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: urlBase64ToUint8Array(publicKey)
+            });
+            await api.subscribePush(fresh.toJSON());
+          });
+        } else {
+          const fresh = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(publicKey)
+          });
+          await api.subscribePush(fresh.toJSON());
+        }
+      } catch {}
+    } else if (Notification.permission === 'default') {
+      chatBanner?.classList.remove('hidden');
+    }
+  }
+
   return {
     bindEvents,
+    registerPush,
+    autoSyncPushIfGranted,
     loadNotificationScreen,
     handleDeepLinkOnLoad
   };

@@ -297,6 +297,10 @@
          TAB 3: WHATSAPP-STYLE VERIFIED MEMBERS CHAT HUB
          ==================================================================== -->
     <main id="view-chat" class="view">
+      <div id="chatPushPrompt" class="chat-push-prompt hidden">
+        <span>🔔 Get message & call alerts even when app is closed</span>
+        <button id="chatEnablePushBtn" class="btn-xs" style="background:#059669;">Enable</button>
+      </div>
       <div class="chat-hub-header">
         <div class="seg-control full-seg">
           <button id="subTabRecent" class="seg active">Recent Chats</button>
@@ -479,15 +483,21 @@
          ==================================================================== -->
     <main id="view-chat-thread" class="view wa-thread-view">
       <header class="wa-header">
-        <button id="waBackBtn" class="wa-icon-btn" aria-label="Back">←</button>
+        <button id="waBackBtn" class="wa-icon-btn" aria-label="Back">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+        </button>
         <img id="waPeerAvatar" class="avatar-sm" src="" alt="" />
         <div class="wa-peer-info">
           <div class="wa-peer-name" id="waPeerName">Member</div>
           <div class="wa-peer-status" id="waPeerStatus">online</div>
         </div>
-        <button id="waAudioCallBtn" class="wa-icon-btn" title="Free Audio Call">📞</button>
-        <button id="waVideoCallBtn" class="wa-icon-btn" title="Free Video Call">📹</button>
-        <button id="waMenuBtn" class="wa-icon-btn" title="Chat Options">⋮</button>
+        <button id="waAudioCallBtn" class="wa-call-btn audio" title="Free Audio Call" aria-label="Audio Call">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+        </button>
+        <button id="waVideoCallBtn" class="wa-call-btn video" title="Free Video Call" aria-label="Video Call">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+        </button>
+        <button id="waMenuBtn" class="wa-icon-btn" title="Chat Options" aria-label="Menu">⋮</button>
       </header>
 
       <!-- Safety Menu Dropdown -->
@@ -516,11 +526,13 @@
       <!-- Composer -->
       <footer id="waComposer" class="wa-composer">
         <label class="wa-attach-btn" title="Share Photo (Camera / Gallery)">
-          📷
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
           <input type="file" id="waPhotoInput" accept="image/*" hidden />
         </label>
-        <input type="text" id="waMsgInput" placeholder="Message..." autocomplete="off" />
-        <button id="waSendBtn" class="wa-send-btn">➤</button>
+        <input type="text" id="waMsgInput" placeholder="Type a message..." autocomplete="off" />
+        <button id="waSendBtn" class="wa-send-btn" aria-label="Send">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+        </button>
       </footer>
     </main>
 

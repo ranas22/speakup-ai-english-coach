@@ -314,6 +314,7 @@ async function unlockAuthenticatedApp() {
   await beginnerController.loadBeginnerCard();
   await lessonsController.loadModulesList();
   await chatController.loadRecentChats();
+  await notifController.autoSyncPushIfGranted();
   await notifController.handleDeepLinkOnLoad();
 
   // Deep-link from real-time chat push notification (?action=chat&peerId=...)
@@ -671,6 +672,12 @@ function bindEvents() {
   // Theme toggle
   initTheme();
   if ($('themeToggleBtn')) $('themeToggleBtn').onclick = toggleTheme;
+  if ($('chatEnablePushBtn')) {
+    $('chatEnablePushBtn').onclick = async () => {
+      await notifController.registerPush();
+      await notifController.autoSyncPushIfGranted();
+    };
+  }
 
   // Bottom Nav
   document.querySelectorAll('.bnav-btn').forEach(btn => {

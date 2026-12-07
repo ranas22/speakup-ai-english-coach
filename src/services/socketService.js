@@ -141,6 +141,15 @@ function attachSocketServer(io) {
         return ack?.({ error: 'Call blocked due to privacy settings.' });
       }
       if (!isUserOnline(peerId)) {
+        // Send background Web Push notification so recipient sees missed/incoming call alert!
+        const callerPublic = repo.sanitizePublicUser(repo.getUser(userId));
+        sendChatPushNotification({
+          recipientId: peerId,
+          senderName: callerPublic?.name,
+          preview: `${callType === 'video' ? '📹 Incoming Video Call' : '📞 Incoming Audio Call'} — Tap to open`,
+          senderId: userId,
+          threadId
+        });
         // Log missed call immediately if peer is offline
         const callLog = repo.createCallLog({ threadId, callerId: userId, calleeId: peerId, callType });
         repo.updateCallLog(callLog.id, { status: 'missed', durationSeconds: 0 });
