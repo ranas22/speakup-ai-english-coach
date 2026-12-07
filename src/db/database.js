@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
+const { restoreFromCloud, backupToCloudNow, scheduleCloudBackup } = require('./cloudSync');
 const { MODULES_SEED } = require('./lessonSeed');
 const {
   WORD_BLOCKS_SEED,
@@ -1009,4 +1010,29 @@ const repo = {
   }
 };
 
-module.exports = { db, repo, DATA_DIR, UPLOADS_DIR };
+// Automatically sync to Firebase Cloud whenever any write method on repo is called
+const WRITE_METHODS = new Set([
+  'createOrVerifyPhoneUser', 'updateUser', 'getOrCreateThread', 'toggleMuteThread',
+  'addChatMessage', 'markThreadRead', 'markMessageDelivered', 'toggleMessageReaction',
+  'deleteMessage', 'blockUser', 'unblockUser', 'createCallLog', 'updateCallLog',
+  'updateNotificationPrefs', 'createNotificationLog', 'markNotificationCompleted',
+  'createSession', 'completeSession', 'addTranscript', 'updateTranscriptCorrection',
+  'logMistake', 'markMistakeMastered', 'addVocabulary', 'recordDailyActivity',
+  'saveLessonStageProgress', 'completeLessonProgress', 'recordBeginnerProgress'
+]);
+
+const syncedRepo = new Proxy(repo, {
+  get(target, prop, receiver) {
+    const val = Reflect.get(target, prop, receiver);
+    if (typeof val === 'function' && WRITE_METHODS.has(String(prop))) {
+      return function (...args) {
+        const res = val.apply(target, args);
+        scheduleCloudBackup(db);
+        return res;
+      };
+    }
+    return val;
+  }
+});
+
+module.exports = { db, repo: syncedRepo, DATA_DIR, UPLOADS_DIR, restoreFromCloud, backupToCloudNow };

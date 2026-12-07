@@ -7,6 +7,7 @@ const { Server } = require('socket.io');
 const { hasServerApiKey } = require('./src/services/openaiClient');
 const { startHourlyScheduler } = require('./src/services/notificationService');
 const { attachSocketServer } = require('./src/services/socketService');
+const { db, restoreFromCloud, backupToCloudNow } = require('./src/db/database');
 
 const authRoutes = require('./src/routes/authRoutes');
 const chatRoutes = require('./src/routes/chatRoutes');
@@ -53,9 +54,22 @@ app.use('/api/progress', progressRoutes);
 app.use('/api/lessons', lessonRoutes);
 app.use('/api/beginner', beginnerRoutes);
 
-// Boot Background Hourly Micro-Practice Worker
-startHourlyScheduler();
+// Boot: Restore permanent cloud state from Firebase before accepting traffic
+async function boot() {
+  await restoreFromCloud(db);
+  startHourlyScheduler();
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`SpeakUp AI (Voice Coach + Verified Chat + P2P Calls + Cloud Sync) running on port ${PORT}`);
+  });
+}
 
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`SpeakUp AI (Voice Coach + Verified Chat + P2P Calls) running on port ${PORT}`);
-});
+// Graceful shutdown flush so Render sleep/redeploy never loses a single message
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, async () => {
+    console.log(`[CloudSync] Received ${sig}, flushing final backup to Firebase...`);
+    await backupToCloudNow(db);
+    process.exit(0);
+  });
+}
+
+boot();
