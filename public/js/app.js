@@ -81,7 +81,31 @@ function showToast(msg, ms = 3200) {
   el._t = setTimeout(() => el.classList.add('hidden'), ms);
 }
 
+function hapticTap(ms = 10) {
+  try {
+    if (navigator.vibrate) navigator.vibrate(ms);
+  } catch {}
+}
+
+function initTheme() {
+  const saved = localStorage.getItem('speakup_theme_v2');
+  const isDark = saved === 'dark';
+  document.body.classList.toggle('dark-theme', isDark);
+  const btn = $('themeToggleBtn');
+  if (btn) btn.textContent = isDark ? '☀️' : '🌙';
+}
+
+function toggleTheme() {
+  hapticTap(12);
+  const isDark = !document.body.classList.contains('dark-theme');
+  document.body.classList.toggle('dark-theme', isDark);
+  localStorage.setItem('speakup_theme_v2', isDark ? 'dark' : 'light');
+  const btn = $('themeToggleBtn');
+  if (btn) btn.textContent = isDark ? '☀️' : '🌙';
+}
+
 function switchView(viewName) {
+  hapticTap(8);
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   $(`view-${viewName}`).classList.add('active');
 
@@ -628,6 +652,10 @@ function bindEvents() {
     $('otpStepVerify').classList.add('hidden');
     $('otpStepPhone').classList.remove('hidden');
   };
+
+  // Theme toggle
+  initTheme();
+  if ($('themeToggleBtn')) $('themeToggleBtn').onclick = toggleTheme;
 
   // Bottom Nav
   document.querySelectorAll('.bnav-btn').forEach(btn => {
