@@ -87,6 +87,21 @@ function hapticTap(ms = 10) {
   } catch {}
 }
 
+window.celebrateConfetti = function celebrateConfetti() {
+  hapticTap(25);
+  const colors = ['#4f46e5', '#7c3aed', '#10b981', '#f59e0b', '#ec4899', '#06b6d4'];
+  for (let i = 0; i < 36; i++) {
+    const piece = document.createElement('div');
+    piece.className = 'confetti-piece';
+    piece.style.left = `${Math.random() * 100}vw`;
+    piece.style.background = colors[i % colors.length];
+    piece.style.animationDelay = `${Math.random() * 0.35}s`;
+    piece.style.animationDuration = `${1.4 + Math.random() * 0.8}s`;
+    document.body.appendChild(piece);
+    setTimeout(() => piece.remove(), 2400);
+  }
+};
+
 function initTheme() {
   const saved = localStorage.getItem('speakup_theme_v2');
   const isDark = saved === 'dark';

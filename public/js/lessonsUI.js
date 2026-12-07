@@ -555,6 +555,7 @@ export function createLessonsController({ showToast, speakText, switchView, onPr
 
     try {
       const res = await api.completeLesson(activeDetail.lesson.id, { turnScores, userUtterances });
+      window.celebrateConfetti?.();
       const s = res.summary || {};
 
       body.innerHTML = `

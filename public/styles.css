@@ -986,3 +986,150 @@ body.dark-theme .start-lessons-card {
   border-color: rgba(129, 140, 248, 0.4);
 }
 body.dark-theme .start-lessons-card p { color: #cbd5e1; }
+
+/* ============================================================================
+   PREMIUM VISUAL UPGRADE: LIVING GRADIENTS, ORB RINGS, SHEEN, FLOAT & CONFETTI
+   ============================================================================ */
+@keyframes gradientFlow {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-5px); }
+}
+
+@keyframes orbPulse {
+  0% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.45), 0 0 0 10px rgba(6, 182, 212, 0.16); }
+  70% { box-shadow: 0 0 0 16px rgba(99, 102, 241, 0), 0 0 0 26px rgba(6, 182, 212, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0), 0 0 0 0 rgba(6, 182, 212, 0); }
+}
+
+@keyframes sheenSweep {
+  0% { transform: translateX(-140%) skewX(-22deg); }
+  100% { transform: translateX(260%) skewX(-22deg); }
+}
+
+@keyframes staggerUp {
+  from { opacity: 0; transform: translateY(14px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes micWavePulse {
+  0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.45); }
+  70% { box-shadow: 0 0 0 16px rgba(220, 38, 38, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+}
+
+/* Living animated gradient on Hero & Lessons Hub Hero */
+.hero-card, .lh-hero, .lesson-complete-hero {
+  background: linear-gradient(125deg, #4f46e5, #7c3aed, #ec4899, #4f46e5);
+  background-size: 260% 260%;
+  animation: gradientFlow 9s ease infinite;
+  position: relative;
+  overflow: hidden;
+}
+.hero-card::after, .lh-hero::after {
+  content: '';
+  position: absolute;
+  top: -40px; right: -40px;
+  width: 140px; height: 140px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.25), transparent 70%);
+  pointer-events: none;
+  animation: floatSlow 4s ease-in-out infinite;
+}
+
+/* Glossy light-sweep on primary buttons */
+.btn-primary {
+  position: relative;
+  overflow: hidden;
+}
+.btn-primary::after {
+  content: '';
+  position: absolute;
+  top: 0; left: 0;
+  width: 45%; height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.26), transparent);
+  animation: sheenSweep 3.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* Breathing AI Orb & Logo */
+.ai-orb-preview, .auth-logo {
+  animation: orbPulse 2.4s infinite, floatSlow 3.4s ease-in-out infinite;
+}
+.brand-logo {
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);
+}
+
+/* Recording pulse ripple */
+.mic-pill-btn.recording, .btn-primary.recording {
+  background: linear-gradient(135deg, #ef4444, #dc2626) !important;
+  animation: micWavePulse 1.3s infinite;
+}
+
+/* Frosted Glass Topbar & Floating Pill Bottom Nav */
+.topbar {
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(16px);
+}
+body.dark-theme .topbar {
+  background: rgba(19, 28, 49, 0.85);
+}
+
+.bottom-nav {
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(18px);
+  padding: 7px 8px calc(7px + env(safe-area-inset-bottom));
+  gap: 4px;
+}
+body.dark-theme .bottom-nav {
+  background: rgba(19, 28, 49, 0.92);
+}
+.bnav-btn {
+  border-radius: 14px;
+  padding: 6px 2px;
+}
+.bnav-btn.active {
+  background: rgba(79, 70, 229, 0.11);
+  color: var(--primary);
+}
+body.dark-theme .bnav-btn.active {
+  background: rgba(99, 102, 241, 0.22);
+  color: #a5b4fc;
+}
+
+/* Staggered card entrance */
+.scroll-content > * {
+  animation: staggerUp 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.scroll-content > *:nth-child(2) { animation-delay: 0.04s; }
+.scroll-content > *:nth-child(3) { animation-delay: 0.08s; }
+.scroll-content > *:nth-child(4) { animation-delay: 0.12s; }
+.scroll-content > *:nth-child(5) { animation-delay: 0.16s; }
+.scroll-content > *:nth-child(6) { animation-delay: 0.2s; }
+
+/* Premium elevated hover lift on cards */
+.practice-card:hover, .topic-call-row:hover, .beginner-banner-card:hover, .start-lessons-card:hover, .beg-act-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 26px rgba(79, 70, 229, 0.13);
+}
+
+/* Confetti Particle Layer */
+.confetti-piece {
+  position: fixed;
+  top: -12px;
+  width: 9px;
+  height: 14px;
+  border-radius: 3px;
+  z-index: 999;
+  pointer-events: none;
+  animation: confettiFall 1.8s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+}
+@keyframes confettiFall {
+  0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+}

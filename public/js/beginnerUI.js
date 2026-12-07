@@ -284,6 +284,7 @@ export function createBeginnerController({ showToast, switchView, onProgressUpda
       const built = wbSelected.map(x => x.word).join(' ').trim();
       if (built.toLowerCase() === item.target_sentence.toLowerCase()) {
         $('wbSpeakStep').classList.remove('hidden');
+        window.celebrateConfetti?.();
         playSlowTts(item.target_sentence, 0.75);
         api.recordBeginnerProgress('word_blocks', item.id, 90).catch(() => {});
       } else {
