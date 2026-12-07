@@ -258,5 +258,32 @@ export const api = {
       method: 'POST',
       headers: buildHeaders(true),
       body: JSON.stringify(payload)
+    }),
+
+  // Zero-Level Beginner Module
+  getBeginnerOverview: () => request('/api/beginner/overview', { headers: buildHeaders(false) }),
+  beginnerSpeak: (text, speed = 0.7) =>
+    request('/api/beginner/speak', {
+      method: 'POST',
+      headers: buildHeaders(true),
+      body: JSON.stringify({ text, speed })
+    }),
+  beginnerCheckSpeech: formData =>
+    request('/api/beginner/check-speech', {
+      method: 'POST',
+      headers: buildHeaders(false),
+      body: formData
+    }),
+  recordBeginnerProgress: (activityType, itemId, score = 90) =>
+    request('/api/beginner/progress', {
+      method: 'POST',
+      headers: buildHeaders(true),
+      body: JSON.stringify({ activityType, itemId, score })
+    }),
+  beginnerCompanionTurn: formData =>
+    request('/api/beginner/companion-turn', {
+      method: 'POST',
+      headers: buildHeaders(false),
+      body: formData
     })
 };

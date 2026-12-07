@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const multer = require('multer');
 const { repo, UPLOADS_DIR } = require('../db/database');
 const { requireVerifiedAuth } = require('../middleware/authMiddleware');
+const { sendChatPushNotification } = require('../services/notificationService');
 
 const router = express.Router();
 router.use(requireVerifiedAuth);
@@ -101,10 +102,18 @@ router.post('/threads/:threadId/media', mediaUpload.single('photo'), (req, res) 
 
   // Broadcast via Socket.IO if available
   const io = req.app.get('io');
+  const senderPublic = repo.sanitizePublicUser(req.user);
   if (io) {
-    io.to(`user:${peerId}`).emit('chat:message', { threadId: thread.id, message });
-    io.to(`user:${req.user.id}`).emit('chat:message', { threadId: thread.id, message });
+    io.to(`user:${peerId}`).emit('chat:message', { threadId: thread.id, message, sender: senderPublic });
+    io.to(`user:${req.user.id}`).emit('chat:message', { threadId: thread.id, message, sender: senderPublic });
   }
+  sendChatPushNotification({
+    recipientId: peerId,
+    senderName: senderPublic?.name,
+    preview: `📷 ${caption || 'Sent a photo'}`,
+    senderId: req.user.id,
+    threadId: thread.id
+  });
 
   res.json({ ok: true, message });
 });

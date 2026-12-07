@@ -38,7 +38,7 @@ function resolveVoice(accent = 'US', voiceId = null) {
 function resolveSpeed(speed = 1.0) {
   const num = Number(speed);
   if (Number.isNaN(num)) return 1.0;
-  return Math.min(1.5, Math.max(0.65, num));
+  return Math.min(1.5, Math.max(0.55, num));
 }
 
 module.exports = {

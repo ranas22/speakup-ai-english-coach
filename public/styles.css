@@ -751,3 +751,77 @@ html, body {
 .lc-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
 .lp-tips-list { padding-left: 18px; margin-top: 6px; font-size: 13.5px; display: flex; flex-direction: column; gap: 5px; }
 .lp-summary-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+
+/* ============================================================================
+   ZERO-LEVEL BEGINNER MODULE & REAL-TIME CHAT NOTIFICATION BANNER
+   ============================================================================ */
+.beginner-banner-card {
+  background: linear-gradient(135deg, #ecfdf5 0%, #f0fdf4 60%, #eef2ff 100%);
+  border: 1.5px solid #86efac; border-radius: 18px; padding: 15px;
+  cursor: pointer; display: flex; flex-direction: column; gap: 5px; box-shadow: var(--shadow);
+}
+.beg-top { display: flex; justify-content: space-between; align-items: center; }
+.beg-pill {
+  display: inline-block; background: #059669; color: #fff;
+  font-size: 10px; font-weight: 800; letter-spacing: 0.4px;
+  padding: 3px 9px; border-radius: 999px;
+}
+.beg-pct { font-size: 12px; font-weight: 800; color: #059669; }
+.beginner-banner-card h3 { font-size: 16px; font-weight: 800; color: var(--text); margin-top: 2px; }
+.beginner-banner-card p { font-size: 12.5px; color: #334155; line-height: 1.4; }
+.beg-cta { font-size: 12.5px; font-weight: 800; color: #059669; margin-top: 3px; }
+
+.beg-activity-grid { display: flex; flex-direction: column; gap: 10px; }
+.beg-act-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 15px;
+  padding: 13px; display: flex; align-items: center; gap: 11px; text-align: left;
+  cursor: pointer; box-shadow: var(--shadow);
+}
+.beg-act-card.highlight { border-color: #86efac; background: #f0fdf4; }
+.beg-act-ico { font-size: 24px; }
+.beg-act-info { flex: 1; min-width: 0; }
+.beg-act-info strong { display: block; font-size: 14px; color: var(--text); }
+.beg-act-info small { display: block; font-size: 12px; color: var(--muted); }
+.beg-count { display: inline-block; margin-top: 4px; font-size: 11px; font-weight: 800; color: var(--emerald); }
+
+.wb-slot {
+  min-height: 48px; background: #eef2ff; border: 2px dashed #818cf8; border-radius: 12px;
+  padding: 12px; margin: 12px 0; font-size: 16px; font-weight: 800; color: var(--primary);
+}
+.wb-tiles-pool { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 8px; }
+.wb-tile {
+  background: var(--surface); border: 1.5px solid var(--border); border-radius: 11px;
+  padding: 9px 14px; font-size: 14px; font-weight: 700; color: var(--text); cursor: pointer;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+}
+.wb-tile.used { opacity: 0.35; cursor: default; }
+.wb-tile.active-chip { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+.sf-preview {
+  background: #f8fafc; border: 1.5px solid #c7d2fe; border-radius: 14px;
+  padding: 14px 10px; margin: 10px 0 6px; font-size: 17px; font-weight: 800;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px;
+}
+.sf-blank { color: var(--primary); text-decoration: underline; }
+
+.syl-row { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+.syl-pill {
+  background: #f1f5f9; color: #334155; padding: 8px 14px; border-radius: 12px;
+  font-size: 17px; font-weight: 700;
+}
+.syl-pill.stressed { background: #4f46e5; color: #fff; font-weight: 800; transform: scale(1.06); }
+.syl-dot { color: var(--muted); font-weight: 800; }
+
+/* Real-Time Floating Incoming Chat Notification */
+.rt-notif-banner {
+  position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
+  width: min(94vw, 480px); z-index: 600;
+  background: #0f172a; color: #fff; border-radius: 16px; padding: 11px 14px;
+  display: flex; align-items: center; gap: 10px; cursor: pointer;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.rt-notif-text { flex: 1; min-width: 0; }
+.rt-notif-text strong { display: block; font-size: 13.5px; }
+.rt-notif-text div { font-size: 12.5px; color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rt-notif-cta { font-size: 12px; font-weight: 800; color: #34d399; white-space: nowrap; }

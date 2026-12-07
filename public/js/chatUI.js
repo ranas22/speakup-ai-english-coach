@@ -67,6 +67,57 @@ export function createChatController({ showToast, switchView, getCurrentUser }) 
   let pendingPhotoBlob = null;
   let typingTimer = null;
 
+  function playMessageDing() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(1180, ctx.currentTime + 0.12);
+      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.24);
+      setTimeout(() => ctx.close().catch(() => {}), 300);
+    } catch {}
+  }
+
+  function showRealtimeChatNotification({ sender, message }) {
+    const senderName = sender?.name || 'New Message';
+    const preview = message.message_type === 'image' ? `📷 ${message.content || 'Photo'}` : (message.content || '');
+    playMessageDing();
+
+    // 1. In-app clickable top banner
+    const banner = $('realtimeNotifBanner');
+    if (banner) {
+      $('rtNotifAvatar').src = sender?.avatar_url || '/icon-192.png';
+      $('rtNotifTitle').textContent = senderName;
+      $('rtNotifBody').textContent = preview;
+      banner.classList.remove('hidden');
+      banner.onclick = () => {
+        banner.classList.add('hidden');
+        if (sender?.id) openThreadWithPeer(sender.id);
+      };
+      clearTimeout(banner._t);
+      banner._t = setTimeout(() => banner.classList.add('hidden'), 5000);
+    }
+
+    // 2. Native Browser Notification if tab is hidden & permission granted
+    if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+      try {
+        const n = new Notification(`💬 ${senderName}`, { body: preview, icon: '/icon-192.png' });
+        n.onclick = () => {
+          window.focus();
+          if (sender?.id) openThreadWithPeer(sender.id);
+        };
+      } catch {}
+    }
+  }
+
   function connectSocket() {
     if (socket) socket.disconnect();
     const token = getAuthToken();
@@ -75,19 +126,26 @@ export function createChatController({ showToast, switchView, getCurrentUser }) 
     socket = window.io({ auth: { token } });
     p2pEngine = new P2PCallEngine({ socket, showToast });
 
-    socket.on('chat:message', ({ threadId, message }) => {
+    socket.on('chat:message', ({ threadId, message, sender }) => {
+      const me = getCurrentUser();
+      const isFromOther = me && message.sender_id !== me.id;
+      const isViewingThisThread = activeThread && activeThread.id === threadId && !document.hidden;
+
       if (activeThread && activeThread.id === threadId) {
         const exists = activeMessages.some(m => m.id === message.id);
         if (!exists) {
           activeMessages.push(message);
           renderMessages();
         }
-        const me = getCurrentUser();
-        if (me && message.sender_id !== me.id) {
+        if (isFromOther && !document.hidden) {
           socket.emit('chat:read', { threadId });
         }
       } else {
         loadRecentChats();
+      }
+
+      if (isFromOther && !isViewingThisThread) {
+        showRealtimeChatNotification({ sender, message });
       }
     });
 
@@ -525,6 +583,7 @@ export function createChatController({ showToast, switchView, getCurrentUser }) 
     connectSocket,
     loadRecentChats,
     loadMembersDirectory,
+    openThreadWithPeer,
     updateUnreadBadge
   };
 }

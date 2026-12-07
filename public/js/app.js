@@ -4,6 +4,7 @@ import { VoiceAudioEngine } from './audioEngine.js';
 import { createNotificationsController } from './notificationsUI.js';
 import { createChatController } from './chatUI.js';
 import { createLessonsController } from './lessonsUI.js';
+import { createBeginnerController } from './beginnerUI.js';
 
 const $ = id => document.getElementById(id);
 
@@ -35,6 +36,7 @@ let audioEngine = null;
 let notifController = null;
 let chatController = null;
 let lessonsController = null;
+let beginnerController = null;
 let deferredInstallPrompt = null;
 
 // Register Service Worker & handle 1-tap PWA Install Prompt
@@ -82,7 +84,7 @@ function switchView(viewName) {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   $(`view-${viewName}`).classList.add('active');
 
-  const isFullscreen = viewName === 'call' || viewName === 'chat-thread' || viewName === 'lesson-player';
+  const isFullscreen = viewName === 'call' || viewName === 'chat-thread' || viewName === 'lesson-player' || viewName === 'beginner-hub';
   $('bottomNav').classList.toggle('hidden', isFullscreen);
   document.querySelector('.topbar').classList.toggle('hidden', isFullscreen);
 
@@ -242,9 +244,17 @@ async function unlockAuthenticatedApp() {
   checkApiKeyBanner();
   chatController.connectSocket();
   await loadDashboard();
+  await beginnerController.loadBeginnerCard();
   await lessonsController.loadModulesList();
   await chatController.loadRecentChats();
   await notifController.handleDeepLinkOnLoad();
+
+  // Deep-link from real-time chat push notification (?action=chat&peerId=...)
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('action') === 'chat' && params.get('peerId')) {
+    chatController.openThreadWithPeer(params.get('peerId'));
+    window.history.replaceState({}, '', '/');
+  }
 }
 
 function renderProfileCard() {
@@ -732,10 +742,20 @@ async function bootstrap() {
     onProgressUpdated: loadDashboard
   });
 
+  beginnerController = createBeginnerController({
+    showToast,
+    switchView,
+    onProgressUpdated: loadDashboard,
+    onJumpToLessons: () => {
+      $('lessonsModulesContainer')?.scrollIntoView({ behavior: 'smooth' });
+    }
+  });
+
   bindEvents();
   notifController.bindEvents();
   chatController.bindEvents();
   lessonsController.bindEvents();
+  beginnerController.bindEvents();
 
   try {
     const h = await api.health();

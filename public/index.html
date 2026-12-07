@@ -146,6 +146,9 @@
           </div>
         </section>
 
+        <!-- Zero-Level Beginner Speaking & Confidence Entry Card -->
+        <section id="beginnerEntryMount" class="section-block"></section>
+
         <!-- Structured Practice Lesson Modules (5 Modules, 15 Bite-Sized Lessons) -->
         <section id="lessonsModulesContainer" class="section-block"></section>
 
@@ -546,6 +549,24 @@
       <section id="lpStageBody" class="scroll-content"></section>
     </main>
 
+    <!-- ====================================================================
+         FULLSCREEN VIEW: ZERO-LEVEL BEGINNER SPEAKING & CONFIDENCE HUB
+         ==================================================================== -->
+    <main id="view-beginner-hub" class="view lp-view">
+      <header class="lp-topbar">
+        <button id="begHubBackBtn" class="icon-circle" aria-label="Back">←</button>
+        <div class="lp-title-wrap">
+          <div class="lp-title">🌱 Zero-Level English Hub</div>
+          <div id="begSubTitle" class="lp-sub">5 Zero-Pressure Confidence Activities</div>
+        </div>
+        <span id="begHubPctLabel" class="xp-pill">0%</span>
+      </header>
+      <div class="lp-progress-track">
+        <div id="begHubProgressFill" class="lp-progress-fill" style="width:0%;"></div>
+      </div>
+      <section id="begStageBody" class="scroll-content"></section>
+    </main>
+
     <!-- Native Bottom Navigation Bar -->
     <nav id="bottomNav" class="bottom-nav">
       <button class="bnav-btn active" data-view="home">
@@ -694,6 +715,16 @@
 
       <button id="saveSettingsBtn" class="btn-primary full-w" style="margin-top:12px;">Save Changes</button>
     </div>
+  </div>
+
+  <!-- Real-Time Incoming Chat Message Notification Banner -->
+  <div id="realtimeNotifBanner" class="rt-notif-banner hidden">
+    <img id="rtNotifAvatar" class="avatar-sm" src="/icon-192.png" alt="" />
+    <div class="rt-notif-text">
+      <strong id="rtNotifTitle">New Message</strong>
+      <div id="rtNotifBody">Tap to reply</div>
+    </div>
+    <span class="rt-notif-cta">Reply →</span>
   </div>
 
   <div id="toast" class="toast hidden"></div>

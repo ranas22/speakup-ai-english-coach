@@ -3,6 +3,12 @@ const path = require('path');
 const crypto = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
 const { MODULES_SEED } = require('./lessonSeed');
+const {
+  WORD_BLOCKS_SEED,
+  DAILY_SURVIVAL_WORDS_SEED,
+  SENTENCE_FRAMES_SEED,
+  SYLLABLE_ITEMS_SEED
+} = require('./beginnerSeed');
 
 const DATA_DIR = path.join(__dirname, '..', '..', 'data');
 const UPLOADS_DIR = path.join(__dirname, '..', '..', 'public', 'uploads');
@@ -120,6 +126,54 @@ function seedPracticeModules() {
 }
 
 seedPracticeModules();
+
+function seedZeroLevelBeginner() {
+  for (const w of WORD_BLOCKS_SEED) {
+    db.prepare(`
+      INSERT INTO WordBlocks (id, order_index, native_prompt, target_sentence, jumbled_tiles_json, encouragement)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        native_prompt = excluded.native_prompt,
+        target_sentence = excluded.target_sentence,
+        jumbled_tiles_json = excluded.jumbled_tiles_json,
+        encouragement = excluded.encouragement
+    `).run(w.id, w.order_index, w.native_prompt, w.target_sentence, JSON.stringify(w.jumbled_tiles), w.encouragement);
+  }
+  for (const s of DAILY_SURVIVAL_WORDS_SEED) {
+    db.prepare(`
+      INSERT INTO DailySurvivalWords (id, day_number, order_index, word, native_meaning, phonetic_hint, example_phrase, example_meaning)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        word = excluded.word,
+        native_meaning = excluded.native_meaning,
+        example_phrase = excluded.example_phrase
+    `).run(s.id, s.day_number, s.order_index, s.word, s.native_meaning, s.phonetic_hint, s.example_phrase, s.example_meaning);
+  }
+  for (const f of SENTENCE_FRAMES_SEED) {
+    db.prepare(`
+      INSERT INTO SentenceFrames (id, order_index, frame_prefix, frame_suffix, native_hint, options_json)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        frame_prefix = excluded.frame_prefix,
+        frame_suffix = excluded.frame_suffix,
+        native_hint = excluded.native_hint,
+        options_json = excluded.options_json
+    `).run(f.id, f.order_index, f.frame_prefix, f.frame_suffix, f.native_hint, JSON.stringify(f.options));
+  }
+  for (const sy of SYLLABLE_ITEMS_SEED) {
+    db.prepare(`
+      INSERT INTO SyllableItems (id, order_index, word, syllables_json, native_meaning, pronunciation_tip)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        word = excluded.word,
+        syllables_json = excluded.syllables_json,
+        native_meaning = excluded.native_meaning,
+        pronunciation_tip = excluded.pronunciation_tip
+    `).run(sy.id, sy.order_index, sy.word, JSON.stringify(sy.syllables), sy.native_meaning, sy.pronunciation_tip);
+  }
+}
+
+seedZeroLevelBeginner();
 
 function sanitizePublicUser(u) {
   if (!u) return null;
@@ -893,6 +947,62 @@ const repo = {
 
     this.recordDailyActivity(userId, { speakingSeconds: 180, sessionsCompleted: 1 });
     return { xpEarned: xpReward, score: cleanScore };
+  },
+
+  // ==========================================================================
+  // 5. ZERO-LEVEL BEGINNER SPEAKING & CONFIDENCE MODULE
+  // ==========================================================================
+  getBeginnerOverview(userId) {
+    const wordBlocks = db.prepare('SELECT * FROM WordBlocks ORDER BY order_index ASC').all().map(r => ({
+      ...r,
+      jumbled_tiles: JSON.parse(r.jumbled_tiles_json || '[]')
+    }));
+    const survivalWords = db.prepare('SELECT * FROM DailySurvivalWords ORDER BY day_number ASC, order_index ASC').all();
+    const sentenceFrames = db.prepare('SELECT * FROM SentenceFrames ORDER BY order_index ASC').all().map(r => ({
+      ...r,
+      options: JSON.parse(r.options_json || '[]')
+    }));
+    const syllables = db.prepare('SELECT * FROM SyllableItems ORDER BY order_index ASC').all().map(r => ({
+      ...r,
+      syllables: JSON.parse(r.syllables_json || '[]')
+    }));
+
+    const progressRows = db.prepare('SELECT * FROM BeginnerProgress WHERE user_id = ?').all(userId);
+    const doneSet = new Set(progressRows.map(p => `${p.activity_type}:${p.item_id}`));
+
+    const counts = {
+      word_blocks: { done: wordBlocks.filter(x => doneSet.has(`word_blocks:${x.id}`)).length, total: wordBlocks.length },
+      survival_words: { done: survivalWords.filter(x => doneSet.has(`survival_words:${x.id}`)).length, total: survivalWords.length },
+      sentence_frames: { done: sentenceFrames.filter(x => doneSet.has(`sentence_frames:${x.id}`)).length, total: sentenceFrames.length },
+      syllables: { done: syllables.filter(x => doneSet.has(`syllables:${x.id}`)).length, total: syllables.length },
+      ai_companion: { done: progressRows.filter(p => p.activity_type === 'ai_companion').length, total: 5 }
+    };
+
+    const totalDone = counts.word_blocks.done + counts.survival_words.done + counts.sentence_frames.done + counts.syllables.done + Math.min(5, counts.ai_companion.done);
+    const totalAll = counts.word_blocks.total + counts.survival_words.total + counts.sentence_frames.total + counts.syllables.total + 5;
+
+    return {
+      progressPercent: totalAll ? Math.round((totalDone / totalAll) * 100) : 0,
+      counts,
+      completedKeys: Array.from(doneSet),
+      wordBlocks,
+      survivalWords,
+      sentenceFrames,
+      syllables
+    };
+  },
+
+  recordBeginnerProgress(userId, { activityType, itemId, score = 88 }) {
+    db.prepare(`
+      INSERT INTO BeginnerProgress (user_id, activity_type, item_id, completed, best_score, attempts)
+      VALUES (?, ?, ?, 1, ?, 1)
+      ON CONFLICT(user_id, activity_type, item_id) DO UPDATE SET
+        completed = 1,
+        best_score = MAX(best_score, excluded.best_score),
+        attempts = attempts + 1,
+        updated_at = datetime('now')
+    `).run(userId, activityType, itemId, Math.min(100, Math.max(0, Math.round(Number(score) || 88))));
+    this.recordDailyActivity(userId, { speakingSeconds: 25, microPromptsCompleted: 1 });
   }
 };
 

@@ -284,3 +284,59 @@ CREATE TABLE IF NOT EXISTS UserLessonProgress (
 CREATE INDEX IF NOT EXISTS idx_lessons_module ON Lessons(module_id, order_index ASC);
 CREATE INDEX IF NOT EXISTS idx_steps_lesson ON LessonSteps(lesson_id, stage_number ASC);
 CREATE INDEX IF NOT EXISTS idx_user_lesson_prog ON UserLessonProgress(user_id, status);
+
+-- ============================================================================
+-- Zero-Level Beginner Speaking & Confidence Module Tables
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS WordBlocks (
+  id TEXT PRIMARY KEY,
+  order_index INTEGER NOT NULL,
+  native_prompt TEXT NOT NULL,                    -- Hindi / Hinglish prompt
+  target_sentence TEXT NOT NULL,                  -- Correct English sentence
+  jumbled_tiles_json TEXT NOT NULL,               -- JSON array of jumbled English words
+  encouragement TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS DailySurvivalWords (
+  id TEXT PRIMARY KEY,
+  day_number INTEGER NOT NULL DEFAULT 1,
+  order_index INTEGER NOT NULL,
+  word TEXT NOT NULL,
+  native_meaning TEXT NOT NULL,
+  phonetic_hint TEXT NOT NULL,
+  example_phrase TEXT NOT NULL,                   -- Short 2-3 word phrase
+  example_meaning TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS SentenceFrames (
+  id TEXT PRIMARY KEY,
+  order_index INTEGER NOT NULL,
+  frame_prefix TEXT NOT NULL,                     -- e.g. "I want to"
+  frame_suffix TEXT NOT NULL DEFAULT '',          -- e.g. "?"
+  native_hint TEXT NOT NULL,
+  options_json TEXT NOT NULL                      -- JSON array of { text, meaning }
+);
+
+CREATE TABLE IF NOT EXISTS SyllableItems (
+  id TEXT PRIMARY KEY,
+  order_index INTEGER NOT NULL,
+  word TEXT NOT NULL,
+  syllables_json TEXT NOT NULL,                   -- JSON array e.g. ["to", "MOR", "row"]
+  native_meaning TEXT NOT NULL,
+  pronunciation_tip TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS BeginnerProgress (
+  user_id TEXT NOT NULL,
+  activity_type TEXT NOT NULL,                    -- word_blocks | survival_words | sentence_frames | syllables | ai_companion
+  item_id TEXT NOT NULL,
+  completed INTEGER NOT NULL DEFAULT 1,
+  best_score INTEGER NOT NULL DEFAULT 85,
+  attempts INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, activity_type, item_id),
+  FOREIGN KEY (user_id) REFERENCES Users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_beginner_prog_user ON BeginnerProgress(user_id, activity_type);

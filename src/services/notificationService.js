@@ -288,10 +288,38 @@ function startHourlyScheduler() {
   console.log('[Scheduler] Hourly Smart Micro-Practice Worker active (checking every 5m).');
 }
 
+async function sendChatPushNotification({ recipientId, senderName, preview, senderId, threadId }) {
+  try {
+    const thread = repo.getThreadById(threadId);
+    if (thread) {
+      const isMuted = thread.user_a_id === recipientId ? Boolean(thread.muted_by_a) : Boolean(thread.muted_by_b);
+      if (isMuted) return;
+    }
+    const prefs = repo.getNotificationPrefs(recipientId);
+    if (!prefs?.push_subscription_json) return;
+    if (!vapidKeys) initWebPush();
+
+    const subscription = JSON.parse(prefs.push_subscription_json);
+    const payload = JSON.stringify({
+      id: `chat-${Date.now()}`,
+      type: 'chat_message',
+      title: `💬 ${senderName || 'New Message'}`,
+      body: String(preview || 'Sent you a message').slice(0, 110),
+      url: `/?action=chat&peerId=${encodeURIComponent(senderId)}`
+    });
+    await webpush.sendNotification(subscription, payload);
+  } catch (err) {
+    if (err.statusCode === 410 || err.statusCode === 404) {
+      repo.updateNotificationPrefs(recipientId, { push_subscription_json: null });
+    }
+  }
+}
+
 module.exports = {
   ROTATION_TYPES,
   initWebPush,
   getVapidPublicKey,
   deliverHourlyNotification,
+  sendChatPushNotification,
   startHourlyScheduler
 };

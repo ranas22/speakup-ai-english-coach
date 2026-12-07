@@ -1,4 +1,5 @@
 const { repo } = require('../db/database');
+const { sendChatPushNotification } = require('./notificationService');
 
 // Track online socket counts and active calls in memory for instant presence & busy detection
 const userSockets = new Map(); // userId -> Set<socketId>
@@ -77,8 +78,16 @@ function attachSocketServer(io) {
           message.status = 'delivered';
         }
 
-        io.to(`user:${userId}`).emit('chat:message', { threadId, message });
-        io.to(`user:${peerId}`).emit('chat:message', { threadId, message });
+        const senderPublic = repo.sanitizePublicUser(repo.getUser(userId));
+        io.to(`user:${userId}`).emit('chat:message', { threadId, message, sender: senderPublic });
+        io.to(`user:${peerId}`).emit('chat:message', { threadId, message, sender: senderPublic });
+        sendChatPushNotification({
+          recipientId: peerId,
+          senderName: senderPublic?.name,
+          preview: clean,
+          senderId: userId,
+          threadId
+        });
         ack?.({ ok: true, message });
       } catch (err) {
         ack?.({ error: err.message });
