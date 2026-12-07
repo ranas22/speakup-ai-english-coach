@@ -119,8 +119,18 @@ function toggleTheme() {
   if (btn) btn.textContent = isDark ? '☀️' : '🌙';
 }
 
-function switchView(viewName) {
+let currentViewName = 'home';
+let lastHomeBackPress = 0;
+
+function switchView(viewName, { fromPopState = false } = {}) {
   hapticTap(8);
+  if (!fromPopState && viewName !== currentViewName) {
+    try {
+      history.pushState({ view: viewName }, '', window.location.pathname);
+    } catch {}
+  }
+  currentViewName = viewName;
+
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   $(`view-${viewName}`).classList.add('active');
 
@@ -137,6 +147,55 @@ function switchView(viewName) {
   if (viewName === 'chat') chatController.loadRecentChats();
   if (viewName === 'notifications') notifController.loadNotificationScreen();
   if (viewName === 'progress') loadDashboard();
+}
+
+function initHardwareBackHandler() {
+  try {
+    history.replaceState({ view: 'home' }, '', window.location.pathname);
+    history.pushState({ view: 'home', guard: true }, '', window.location.pathname);
+  } catch {}
+
+  window.addEventListener('popstate', () => {
+    // 1. Close any open modal first
+    const openModals = ['lightboxModal', 'msgActionModal', 'photoSendModal', 'reportModal', 'microModal', 'settingsModal'];
+    for (const id of openModals) {
+      const el = $(id);
+      if (el && !el.classList.contains('hidden')) {
+        el.classList.add('hidden');
+        try { history.pushState({ view: currentViewName }, '', window.location.pathname); } catch {}
+        return;
+      }
+    }
+
+    // 2. Navigate cleanly up the screen hierarchy
+    if (currentViewName === 'chat-thread') {
+      switchView('chat', { fromPopState: true });
+      try { history.pushState({ view: 'chat' }, '', window.location.pathname); } catch {}
+      return;
+    }
+    if (currentViewName === 'lesson-player') {
+      lessonsController.openLessonsHub();
+      return;
+    }
+    if (currentViewName === 'call') {
+      endCallAndShowReport();
+      return;
+    }
+    if (currentViewName !== 'home') {
+      switchView('home', { fromPopState: true });
+      try { history.pushState({ view: 'home', guard: true }, '', window.location.pathname); } catch {}
+      return;
+    }
+
+    // 3. On Home: require double-back within 2s to exit (native Android UX!)
+    const now = Date.now();
+    if (now - lastHomeBackPress < 2000) {
+      return; // allow exit
+    }
+    lastHomeBackPress = now;
+    showToast('Press Back again to exit SpeakUp AI', 1900);
+    try { history.pushState({ view: 'home', guard: true }, '', window.location.pathname); } catch {}
+  });
 }
 
 function checkApiKeyBanner() {}
@@ -669,8 +728,9 @@ function bindEvents() {
     $('otpStepPhone').classList.remove('hidden');
   };
 
-  // Theme toggle
+  // Theme toggle & Android Back Button State Manager
   initTheme();
+  initHardwareBackHandler();
   if ($('themeToggleBtn')) $('themeToggleBtn').onclick = toggleTheme;
   if ($('chatEnablePushBtn')) {
     $('chatEnablePushBtn').onclick = async () => {
