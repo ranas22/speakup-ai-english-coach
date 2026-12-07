@@ -219,5 +219,44 @@ export const api = {
       method: 'PUT',
       headers: buildHeaders(true),
       body: JSON.stringify(payload)
+    }),
+
+  // Structured Practice Lesson Modules
+  getLessonModules: () => request('/api/lessons/modules', { headers: buildHeaders(false) }),
+  getLessonDetail: lessonId => request(`/api/lessons/${lessonId}`, { headers: buildHeaders(false) }),
+  saveLessonProgress: (lessonId, currentStage) =>
+    request(`/api/lessons/${lessonId}/progress`, {
+      method: 'POST',
+      headers: buildHeaders(true),
+      body: JSON.stringify({ currentStage })
+    }),
+  evaluateLessonRepeat: (lessonId, formData) =>
+    request(`/api/lessons/${lessonId}/evaluate-repeat`, {
+      method: 'POST',
+      headers: buildHeaders(false),
+      body: formData
+    }),
+  evaluateLessonPrompt: (lessonId, formData) =>
+    request(`/api/lessons/${lessonId}/evaluate-prompt`, {
+      method: 'POST',
+      headers: buildHeaders(false),
+      body: formData
+    }),
+  startLessonConversation: lessonId =>
+    request(`/api/lessons/${lessonId}/start-conversation`, {
+      method: 'POST',
+      headers: buildHeaders(true)
+    }),
+  sendLessonConversationTurn: (lessonId, formData) =>
+    request(`/api/lessons/${lessonId}/conversation-turn`, {
+      method: 'POST',
+      headers: buildHeaders(false),
+      body: formData
+    }),
+  completeLesson: (lessonId, payload) =>
+    request(`/api/lessons/${lessonId}/complete`, {
+      method: 'POST',
+      headers: buildHeaders(true),
+      body: JSON.stringify(payload)
     })
 };

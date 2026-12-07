@@ -3,6 +3,7 @@ import { initFirebasePhoneAuth, isFirebasePhoneReady, sendFirebaseSmsOtp, confir
 import { VoiceAudioEngine } from './audioEngine.js';
 import { createNotificationsController } from './notificationsUI.js';
 import { createChatController } from './chatUI.js';
+import { createLessonsController } from './lessonsUI.js';
 
 const $ = id => document.getElementById(id);
 
@@ -33,6 +34,7 @@ const state = {
 let audioEngine = null;
 let notifController = null;
 let chatController = null;
+let lessonsController = null;
 let deferredInstallPrompt = null;
 
 // Register Service Worker & handle 1-tap PWA Install Prompt
@@ -80,7 +82,7 @@ function switchView(viewName) {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   $(`view-${viewName}`).classList.add('active');
 
-  const isFullscreen = viewName === 'call' || viewName === 'chat-thread';
+  const isFullscreen = viewName === 'call' || viewName === 'chat-thread' || viewName === 'lesson-player';
   $('bottomNav').classList.toggle('hidden', isFullscreen);
   document.querySelector('.topbar').classList.toggle('hidden', isFullscreen);
 
@@ -240,6 +242,7 @@ async function unlockAuthenticatedApp() {
   checkApiKeyBanner();
   chatController.connectSocket();
   await loadDashboard();
+  await lessonsController.loadModulesList();
   await chatController.loadRecentChats();
   await notifController.handleDeepLinkOnLoad();
 }
@@ -722,9 +725,17 @@ async function bootstrap() {
     getCurrentUser: () => state.user
   });
 
+  lessonsController = createLessonsController({
+    showToast,
+    speakText,
+    switchView,
+    onProgressUpdated: loadDashboard
+  });
+
   bindEvents();
   notifController.bindEvents();
   chatController.bindEvents();
+  lessonsController.bindEvents();
 
   try {
     const h = await api.health();

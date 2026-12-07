@@ -227,3 +227,60 @@ CREATE INDEX IF NOT EXISTS idx_calls_thread ON CallLogs(thread_id, started_at DE
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON Sessions(user_id, started_at DESC);
 CREATE INDEX IF NOT EXISTS idx_transcripts_session ON Transcripts(session_id, created_at ASC);
 CREATE INDEX IF NOT EXISTS idx_mistakes_user_active ON MistakeLogs(user_id, mastered, occurrences DESC);
+
+-- ============================================================================
+-- Structured Practice Lesson Module Tables
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS Modules (
+  id TEXT PRIMARY KEY,
+  slug TEXT UNIQUE NOT NULL,
+  order_index INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  subtitle TEXT NOT NULL,
+  icon TEXT NOT NULL DEFAULT '📚',
+  color TEXT NOT NULL DEFAULT '#4f46e5',
+  difficulty TEXT NOT NULL DEFAULT 'beginner'
+);
+
+CREATE TABLE IF NOT EXISTS Lessons (
+  id TEXT PRIMARY KEY,
+  module_id TEXT NOT NULL,
+  order_index INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL,
+  duration_minutes INTEGER NOT NULL DEFAULT 6,
+  difficulty TEXT NOT NULL DEFAULT 'beginner',
+  xp_reward INTEGER NOT NULL DEFAULT 50,
+  FOREIGN KEY (module_id) REFERENCES Modules(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS LessonSteps (
+  id TEXT PRIMARY KEY,
+  lesson_id TEXT NOT NULL,
+  stage_number INTEGER NOT NULL,                  -- 1 | 2 | 3 | 4
+  stage_type TEXT NOT NULL,                       -- learn_phrases | listen_repeat | complete_speak | mini_conversation
+  title TEXT NOT NULL,
+  content_json TEXT NOT NULL,
+  FOREIGN KEY (lesson_id) REFERENCES Lessons(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS UserLessonProgress (
+  user_id TEXT NOT NULL,
+  lesson_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'not_started',     -- not_started | in_progress | completed
+  current_stage INTEGER NOT NULL DEFAULT 1,       -- 1..4
+  best_score INTEGER NOT NULL DEFAULT 0,          -- 0..100
+  xp_earned INTEGER NOT NULL DEFAULT 0,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  feedback_json TEXT,
+  completed_at TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, lesson_id),
+  FOREIGN KEY (user_id) REFERENCES Users(id) ON DELETE CASCADE,
+  FOREIGN KEY (lesson_id) REFERENCES Lessons(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_lessons_module ON Lessons(module_id, order_index ASC);
+CREATE INDEX IF NOT EXISTS idx_steps_lesson ON LessonSteps(lesson_id, stage_number ASC);
+CREATE INDEX IF NOT EXISTS idx_user_lesson_prog ON UserLessonProgress(user_id, status);

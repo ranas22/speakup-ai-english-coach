@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
+const { MODULES_SEED } = require('./lessonSeed');
 
 const DATA_DIR = path.join(__dirname, '..', '..', 'data');
 const UPLOADS_DIR = path.join(__dirname, '..', '..', 'public', 'uploads');
@@ -71,6 +72,54 @@ function ensureNotificationPrefs(userId) {
 }
 
 seedVerifiedCommunityMembers();
+
+function seedPracticeModules() {
+  for (const mod of MODULES_SEED) {
+    db.prepare(`
+      INSERT INTO Modules (id, slug, order_index, title, subtitle, icon, color, difficulty)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        title = excluded.title,
+        subtitle = excluded.subtitle,
+        icon = excluded.icon,
+        color = excluded.color,
+        difficulty = excluded.difficulty
+    `).run(mod.id, mod.slug, mod.order_index, mod.title, mod.subtitle, mod.icon, mod.color, mod.difficulty);
+
+    for (const les of mod.lessons) {
+      db.prepare(`
+        INSERT INTO Lessons (id, module_id, order_index, title, description, duration_minutes, difficulty, xp_reward)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          title = excluded.title,
+          description = excluded.description,
+          duration_minutes = excluded.duration_minutes,
+          difficulty = excluded.difficulty,
+          xp_reward = excluded.xp_reward
+      `).run(les.id, mod.id, les.order_index, les.title, les.description, les.duration_minutes, les.difficulty, les.xp_reward);
+
+      const stages = [
+        { num: 1, type: 'learn_phrases', title: 'Learn Key Phrases', data: { phrases: les.phrases } },
+        { num: 2, type: 'listen_repeat', title: 'Listen & Repeat Warm-Up', data: { sentences: les.repeatSentences } },
+        { num: 3, type: 'complete_speak', title: 'Complete & Speak Prompts', data: { prompts: les.guidedPrompts } },
+        { num: 4, type: 'mini_conversation', title: 'Interactive Mini-Conversation', data: les.miniConversation }
+      ];
+
+      for (const st of stages) {
+        const stepId = `${les.id}-s${st.num}`;
+        db.prepare(`
+          INSERT INTO LessonSteps (id, lesson_id, stage_number, stage_type, title, content_json)
+          VALUES (?, ?, ?, ?, ?, ?)
+          ON CONFLICT(id) DO UPDATE SET
+            title = excluded.title,
+            content_json = excluded.content_json
+        `).run(stepId, les.id, st.num, st.type, st.title, JSON.stringify(st.data));
+      }
+    }
+  }
+}
+
+seedPracticeModules();
 
 function sanitizePublicUser(u) {
   if (!u) return null;
@@ -711,6 +760,139 @@ const repo = {
       totalMicroPrompts: rows.reduce((s, r) => s + (r.micro_prompts_completed || 0), 0),
       totalMinutes: Math.round(rows.reduce((s, r) => s + (r.speaking_seconds || 0), 0) / 60)
     };
+  },
+
+  // ==========================================================================
+  // 4. STRUCTURED PRACTICE LESSON MODULES
+  // ==========================================================================
+  listModulesWithProgress(userId) {
+    const modules = db.prepare('SELECT * FROM Modules ORDER BY order_index ASC').all();
+    const lessons = db.prepare('SELECT * FROM Lessons ORDER BY order_index ASC').all();
+    const progressRows = db.prepare('SELECT * FROM UserLessonProgress WHERE user_id = ?').all(userId);
+    const progMap = new Map(progressRows.map(p => [p.lesson_id, p]));
+
+    let totalXp = 0;
+    let completedLessons = 0;
+    let recommendedLesson = null;
+    let previousCompleted = true;
+
+    const resultModules = modules.map(mod => {
+      const modLessons = lessons
+        .filter(l => l.module_id === mod.id)
+        .map((l, idx) => {
+          const p = progMap.get(l.id);
+          const status = p ? p.status : 'not_started';
+          const bestScore = p ? p.best_score : 0;
+          const xpEarned = p ? p.xp_earned : 0;
+          const currentStage = p ? p.current_stage : 1;
+
+          totalXp += xpEarned;
+          if (status === 'completed') completedLessons += 1;
+
+          // Unlock rule: first lesson of every module is unlocked so learners can explore any track,
+          // and subsequent lessons unlock sequentially (or if already started/completed)
+          const unlocked = idx === 0 || previousCompleted || status !== 'not_started';
+          const isRecommended = !recommendedLesson && status !== 'completed' && unlocked;
+
+          const item = {
+            ...l,
+            status,
+            bestScore,
+            xpEarned,
+            currentStage,
+            unlocked,
+            isRecommended
+          };
+
+          if (isRecommended) {
+            recommendedLesson = { ...item, moduleTitle: mod.title, moduleIcon: mod.icon };
+          }
+
+          previousCompleted = status === 'completed';
+          return item;
+        });
+
+      const modCompleted = modLessons.filter(l => l.status === 'completed').length;
+      return {
+        ...mod,
+        completedCount: modCompleted,
+        totalCount: modLessons.length,
+        lessons: modLessons
+      };
+    });
+
+    return {
+      totalXp,
+      completedLessons,
+      totalLessons: lessons.length,
+      recommendedLesson,
+      modules: resultModules
+    };
+  },
+
+  getLessonDetail(lessonId, userId) {
+    const lesson = db.prepare('SELECT * FROM Lessons WHERE id = ?').get(lessonId);
+    if (!lesson) return null;
+    const module = db.prepare('SELECT * FROM Modules WHERE id = ?').get(lesson.module_id);
+    const steps = db.prepare('SELECT * FROM LessonSteps WHERE lesson_id = ? ORDER BY stage_number ASC').all(lessonId);
+    const prog = db.prepare('SELECT * FROM UserLessonProgress WHERE user_id = ? AND lesson_id = ?').get(userId, lessonId);
+
+    // Find next lesson in curriculum order
+    const allLessons = db.prepare(`
+      SELECT l.id, l.title FROM Lessons l
+      JOIN Modules m ON l.module_id = m.id
+      ORDER BY m.order_index ASC, l.order_index ASC
+    `).all();
+    const curIdx = allLessons.findIndex(x => x.id === lessonId);
+    const nextLesson = curIdx >= 0 && curIdx + 1 < allLessons.length ? allLessons[curIdx + 1] : null;
+
+    return {
+      lesson,
+      module,
+      nextLesson,
+      progress: prog
+        ? { ...prog, feedback: prog.feedback_json ? JSON.parse(prog.feedback_json) : null }
+        : { status: 'not_started', current_stage: 1, best_score: 0, xp_earned: 0, attempts: 0, feedback: null },
+      steps: steps.map(s => ({
+        ...s,
+        content: JSON.parse(s.content_json || '{}')
+      }))
+    };
+  },
+
+  saveLessonStageProgress(userId, lessonId, currentStage) {
+    const stage = Math.min(4, Math.max(1, Number(currentStage) || 1));
+    db.prepare(`
+      INSERT INTO UserLessonProgress (user_id, lesson_id, status, current_stage)
+      VALUES (?, ?, 'in_progress', ?)
+      ON CONFLICT(user_id, lesson_id) DO UPDATE SET
+        status = CASE WHEN status = 'completed' THEN 'completed' ELSE 'in_progress' END,
+        current_stage = MAX(current_stage, excluded.current_stage),
+        updated_at = datetime('now')
+    `).run(userId, lessonId, stage);
+  },
+
+  completeLessonProgress(userId, lessonId, { score = 85, feedback = {} }) {
+    const lesson = db.prepare('SELECT xp_reward FROM Lessons WHERE id = ?').get(lessonId);
+    const xpReward = lesson ? lesson.xp_reward : 50;
+    const cleanScore = Math.min(100, Math.max(0, Math.round(Number(score) || 85)));
+
+    db.prepare(`
+      INSERT INTO UserLessonProgress (user_id, lesson_id, status, current_stage, best_score, xp_earned, attempts, feedback_json, completed_at)
+      VALUES (?, ?, 'completed', 4, ?, ?, 1, ?, datetime('now'))
+      ON CONFLICT(user_id, lesson_id) DO UPDATE SET
+        status = 'completed',
+        current_stage = 4,
+        best_score = MAX(best_score, excluded.best_score),
+        xp_earned = MAX(xp_earned, excluded.xp_earned),
+        attempts = attempts + 1,
+        feedback_json = excluded.feedback_json,
+        completed_at = datetime('now'),
+        updated_at = datetime('now')
+    `).run(userId, lessonId, cleanScore, xpReward, JSON.stringify(feedback || {}));
+
+    this.recordDailyActivity(userId, { speakingSeconds: 180, sessionsCompleted: 1 });
+    return { xpEarned: xpReward, score: cleanScore };
   }
 };
 

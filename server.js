@@ -14,6 +14,7 @@ const sessionRoutes = require('./src/routes/sessionRoutes');
 const realtimeRoutes = require('./src/routes/realtimeRoutes');
 const notificationRoutes = require('./src/routes/notificationRoutes');
 const progressRoutes = require('./src/routes/progressRoutes');
+const lessonRoutes = require('./src/routes/lessonRoutes');
 
 const app = express();
 const server = http.createServer(app);
@@ -48,6 +49,7 @@ app.use('/api/sessions', sessionRoutes);
 app.use('/api/realtime', realtimeRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/progress', progressRoutes);
+app.use('/api/lessons', lessonRoutes);
 
 // Boot Background Hourly Micro-Practice Worker
 startHourlyScheduler();
