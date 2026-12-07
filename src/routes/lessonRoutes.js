@@ -91,6 +91,7 @@ router.post('/:lessonId/start-conversation', async (req, res) => {
     const audioBase64 = await synthesizeSpeech(openai, {
       text: opening,
       accent: req.user.preferred_accent || 'US',
+      voiceId: req.user.voice_id || 'nova',
       speed: req.user.speaking_speed || 1.0
     });
 

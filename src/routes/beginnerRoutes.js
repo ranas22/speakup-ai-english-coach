@@ -29,6 +29,7 @@ router.post('/speak', async (req, res) => {
     const audioBase64 = await synthesizeSpeech(openai, {
       text: String(text).slice(0, 300),
       accent: req.user.preferred_accent || 'US',
+      voiceId: req.user.voice_id || 'nova',
       speed: Number(speed) || 0.7
     });
     res.json({ audioBase64 });

@@ -30,7 +30,7 @@ function seedVerifiedCommunityMembers() {
       id: 'member-priya',
       phone: '+910000000001',
       name: 'Priya Sharma',
-      avatar_url: 'https://api.dicebear.com/9.x/avataaars/svg?seed=Priya',
+      avatar_url: 'https://api.dicebear.com/9.x/initials/svg?seed=Priya%20Sharma&backgroundType=gradientLinear&fontWeight=700',
       bio: 'Preparing for tech interviews & daily English fluency 🚀',
       english_level: 'intermediate',
       is_online: 1
@@ -39,7 +39,7 @@ function seedVerifiedCommunityMembers() {
       id: 'member-rohan',
       phone: '+910000000002',
       name: 'Rohan Verma',
-      avatar_url: 'https://api.dicebear.com/9.x/avataaars/svg?seed=Rohan',
+      avatar_url: 'https://api.dicebear.com/9.x/initials/svg?seed=Rohan%20Verma&backgroundType=gradientLinear&fontWeight=700',
       bio: 'Practicing 15 mins daily for confident office standups 💼',
       english_level: 'beginner',
       is_online: 1
@@ -48,7 +48,7 @@ function seedVerifiedCommunityMembers() {
       id: 'member-ananya',
       phone: '+910000000003',
       name: 'Ananya Patel',
-      avatar_url: 'https://api.dicebear.com/9.x/avataaars/svg?seed=Ananya',
+      avatar_url: 'https://api.dicebear.com/9.x/initials/svg?seed=Ananya%20Patel&backgroundType=gradientLinear&fontWeight=700',
       bio: 'IELTS Band 8 aspirant • Happy to practice speaking calls 🎧',
       english_level: 'advanced',
       is_online: 0
@@ -177,13 +177,16 @@ seedZeroLevelBeginner();
 
 function sanitizePublicUser(u) {
   if (!u) return null;
+  const isCustomUpload = u.avatar_url && u.avatar_url.startsWith('/uploads/');
+  const initialsUrl = `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(u.name || 'User')}&backgroundType=gradientLinear&fontWeight=700`;
   return {
     id: u.id,
     is_verified: Boolean(u.is_verified),
     name: u.name,
-    avatar_url: u.avatar_url || `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(u.name || 'User')}`,
+    avatar_url: isCustomUpload ? u.avatar_url : initialsUrl,
     bio: u.bio || '',
     english_level: u.english_level || 'beginner',
+    voice_id: u.voice_id || 'nova',
     is_online: Boolean(u.is_online),
     last_seen_at: u.last_seen_at
   };
@@ -226,7 +229,7 @@ const repo = {
       isNewUser = true;
       const id = crypto.randomUUID();
       const defaultName = `Member ${phoneE164.slice(-4)}`;
-      const avatar = `https://api.dicebear.com/9.x/avataaars/svg?seed=${id.slice(0, 8)}`;
+      const avatar = `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(defaultName)}&backgroundType=gradientLinear&fontWeight=700`;
       db.prepare(`
         INSERT INTO Users (id, phone_e164, is_verified, name, avatar_url, auth_token, is_online)
         VALUES (?, ?, 1, ?, ?, ?, 1)

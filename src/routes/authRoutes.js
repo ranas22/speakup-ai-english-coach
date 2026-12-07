@@ -308,7 +308,7 @@ router.get('/me', requireVerifiedAuth, (req, res) => {
 
 // 4. Update Verified Member Profile
 router.put('/profile', requireVerifiedAuth, (req, res) => {
-  const { name, bio, english_level, avatar_url, preferred_accent, speaking_speed, daily_goal_minutes } = req.body || {};
+  const { name, bio, english_level, avatar_url, preferred_accent, speaking_speed, daily_goal_minutes, voice_id } = req.body || {};
   const updated = repo.updateUser(req.user.id, {
     name: name !== undefined ? String(name).trim().slice(0, 40) : undefined,
     bio: bio !== undefined ? String(bio).trim().slice(0, 140) : undefined,
@@ -316,6 +316,7 @@ router.put('/profile', requireVerifiedAuth, (req, res) => {
     avatar_url: avatar_url !== undefined ? String(avatar_url).slice(0, 300) : undefined,
     preferred_accent: ['US', 'UK', 'Neutral'].includes(preferred_accent) ? preferred_accent : undefined,
     speaking_speed: speaking_speed !== undefined ? Number(speaking_speed) : undefined,
+    voice_id: ['nova', 'echo', 'alloy', 'fable', 'onyx', 'shimmer'].includes(voice_id) ? voice_id : undefined,
     daily_goal_minutes: daily_goal_minutes !== undefined ? Math.min(120, Math.max(5, Number(daily_goal_minutes))) : undefined
   });
   res.json({

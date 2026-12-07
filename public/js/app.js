@@ -13,6 +13,7 @@ const state = {
   user: null,
   hasServerKey: false,
   accent: 'US',
+  voiceId: 'nova',
   speed: 1.0,
   level: 'beginner',
   dailyGoalMinutes: 15,
@@ -227,7 +228,7 @@ async function speakText(text, btnEl = null) {
     btnEl.textContent = '⏳';
   }
   try {
-    const { audioBase64 } = await api.tts({ text, accent: state.accent, speed: state.speed });
+    const { audioBase64 } = await api.tts({ text, accent: state.accent, voiceId: state.voiceId, speed: state.speed });
     if (audioEngine) audioEngine.playAiAudio(audioBase64);
     else if (audioBase64) playLoudBase64Mp3(audioBase64, { gainLevel: 1.8 });
   } catch (err) {
@@ -451,6 +452,7 @@ async function startPracticeCall(mode, scenario) {
       scenario,
       level: state.level,
       accent: state.accent,
+      voiceId: state.voiceId,
       speed: state.speed
     });
     state.activeSessionId = data.session.id;
@@ -551,6 +553,7 @@ async function handleUserAudioUtterance(blob, durationSec) {
     form.append('audio', blob, 'utterance.webm');
     form.append('level', state.level);
     form.append('accent', state.accent);
+    form.append('voiceId', state.voiceId);
     form.append('speed', String(state.speed));
     form.append('audioDurationSec', String(durationSec.toFixed(2)));
     if (state.targetSentence) form.append('targetSentence', state.targetSentence);
@@ -574,6 +577,7 @@ async function handleUserTextTurn(text) {
       text: text.trim(),
       level: state.level,
       accent: state.accent,
+      voiceId: state.voiceId,
       speed: state.speed
     });
     processTurnOutput(data, prevCoach, null);
@@ -747,7 +751,15 @@ function bindEvents() {
   $('quickAiCallBtn').onclick = () => switchView('aicall');
   $('quickChatJumpBtn').onclick = () => switchView('chat');
 
-  // Accent & Speed
+  // Voice Gender (Female / Male), Accent & Speed
+  document.querySelectorAll('#voiceGenderSelector .seg').forEach(b => {
+    b.onclick = () => {
+      state.voiceId = b.dataset.voice;
+      document.querySelectorAll('#voiceGenderSelector .seg').forEach(x => x.classList.toggle('active', x === b));
+      api.updateAuthProfile({ voice_id: state.voiceId }).catch(() => {});
+      showToast(state.voiceId === 'echo' ? '👨 Male AI Coach selected' : '👩 Female AI Coach selected');
+    };
+  });
   document.querySelectorAll('#accentSelector .seg').forEach(b => {
     b.onclick = () => {
       state.accent = b.dataset.accent;
