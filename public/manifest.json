@@ -1,0 +1,19 @@
+{
+  "name": "SpeakUp AI — Spoken English Coach",
+  "short_name": "SpeakUp AI",
+  "description": "Real-time AI Voice English Coach, Topic-Wise AI Calls, Verified Members Chat & Free P2P Audio/Video Calls",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#4f46e5",
+  "theme_color": "#4f46e5",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

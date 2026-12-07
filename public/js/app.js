@@ -33,6 +33,32 @@ const state = {
 let audioEngine = null;
 let notifController = null;
 let chatController = null;
+let deferredInstallPrompt = null;
+
+// Register Service Worker & handle 1-tap PWA Install Prompt
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  document.getElementById('installPwaBtn')?.classList.remove('hidden');
+  document.getElementById('installPwaAuthBtn')?.classList.remove('hidden');
+});
+async function triggerPwaInstall() {
+  if (!deferredInstallPrompt) {
+    showToast('Open browser menu (⋮) and tap "Add to Home Screen" / "Install App".', 4000);
+    return;
+  }
+  deferredInstallPrompt.prompt();
+  const choice = await deferredInstallPrompt.userChoice;
+  if (choice.outcome === 'accepted') {
+    showToast('Installing SpeakUp AI app... 🎉');
+    document.getElementById('installPwaBtn')?.classList.add('hidden');
+    document.getElementById('installPwaAuthBtn')?.classList.add('hidden');
+  }
+  deferredInstallPrompt = null;
+}
 
 function escapeHtml(str) {
   return String(str || '')
@@ -548,6 +574,10 @@ function openSettingsModal() {
 }
 
 function bindEvents() {
+  // PWA 1-Tap Install buttons
+  $('installPwaBtn').onclick = triggerPwaInstall;
+  $('installPwaAuthBtn').onclick = triggerPwaInstall;
+
   // OTP Auth Events
   $('requestOtpBtn').onclick = handleRequestOtp;
   $('resendOtpBtn').onclick = handleRequestOtp;
