@@ -1276,3 +1276,21 @@ body.native-android .rt-notif-banner {
 body.native-android .p2p-top-overlay {
   top: 44px;
 }
+
+/* Unlimited Hindi -> English Speaking Drill */
+.translate-entry-card {
+  background: linear-gradient(135deg, #fff7ed 0%, #fef3c7 55%, #eef2ff 100%);
+  border: 1.5px solid #fdba74; border-radius: 18px; padding: 16px;
+  cursor: pointer; display: flex; flex-direction: column; gap: 6px; box-shadow: var(--shadow);
+}
+.translate-entry-card h3 { font-size: 16.5px; font-weight: 800; color: var(--text); }
+.translate-entry-card p { font-size: 12.5px; color: #475569; line-height: 1.4; }
+body.dark-theme .translate-entry-card {
+  background: linear-gradient(135deg, rgba(234, 88, 12, 0.2), rgba(245, 158, 11, 0.14));
+  border-color: rgba(251, 146, 60, 0.45);
+}
+body.dark-theme .translate-entry-card p { color: #cbd5e1; }
+
+.td-prompt-card { text-align: center; padding: 20px 16px; }
+.td-hindi { font-size: 21px; font-weight: 800; line-height: 1.45; color: var(--text); margin-bottom: 6px; }
+.td-hinglish { font-size: 14px; color: var(--primary); font-weight: 600; }

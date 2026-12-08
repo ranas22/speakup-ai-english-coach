@@ -285,5 +285,19 @@ export const api = {
       method: 'POST',
       headers: buildHeaders(false),
       body: formData
+    }),
+
+  // Unlimited Hindi -> English Speaking Translation Drill
+  getNextTranslateSentence: payload =>
+    request('/api/translate-drill/next', {
+      method: 'POST',
+      headers: buildHeaders(true),
+      body: JSON.stringify(payload)
+    }),
+  checkTranslateSentence: formData =>
+    request('/api/translate-drill/check', {
+      method: 'POST',
+      headers: buildHeaders(false),
+      body: formData
     })
 };

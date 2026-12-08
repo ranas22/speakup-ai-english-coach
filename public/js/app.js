@@ -5,6 +5,7 @@ import { VoiceAudioEngine } from './audioEngine.js';
 import { createNotificationsController } from './notificationsUI.js';
 import { createChatController } from './chatUI.js';
 import { createLessonsController } from './lessonsUI.js';
+import { createTranslateDrillController } from './translateDrillUI.js';
 
 const $ = id => document.getElementById(id);
 
@@ -37,6 +38,7 @@ let audioEngine = null;
 let notifController = null;
 let chatController = null;
 let lessonsController = null;
+let translateDrillController = null;
 let deferredInstallPrompt = null;
 
 // Register Service Worker & handle 1-tap PWA Install Prompt
@@ -136,7 +138,7 @@ function switchView(viewName, { fromPopState = false } = {}) {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   $(`view-${viewName}`).classList.add('active');
 
-  const isFullscreen = viewName === 'call' || viewName === 'chat-thread' || viewName === 'lesson-player' || viewName === 'lessons-hub';
+  const isFullscreen = viewName === 'call' || viewName === 'chat-thread' || viewName === 'lesson-player' || viewName === 'lessons-hub' || viewName === 'translate-drill';
   $('bottomNav').classList.toggle('hidden', isFullscreen);
   document.querySelector('.topbar').classList.toggle('hidden', isFullscreen);
 
@@ -916,10 +918,18 @@ async function bootstrap() {
     onProgressUpdated: loadDashboard
   });
 
+  translateDrillController = createTranslateDrillController({
+    showToast,
+    speakText,
+    switchView,
+    onProgressUpdated: loadDashboard
+  });
+
   bindEvents();
   notifController.bindEvents();
   chatController.bindEvents();
   lessonsController.bindEvents();
+  translateDrillController.bindEvents();
 
   try {
     const h = await api.health();

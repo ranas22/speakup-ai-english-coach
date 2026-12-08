@@ -157,6 +157,19 @@
         <!-- Structured Practice Lesson Modules Entry Card -->
         <section id="lessonsModulesContainer" class="section-block"></section>
 
+        <!-- Unlimited Hindi -> English Speaking Drill Entry Card -->
+        <section class="section-block">
+          <div class="translate-entry-card" id="openTranslateDrillBtn">
+            <div class="rec-top">
+              <span class="beg-pill" style="background:#ea580c;">🇮🇳 HINDI → ENGLISH</span>
+              <span class="xp-pill" style="background:#fff7ed;color:#c2410c;">∞ Unlimited</span>
+            </div>
+            <h3>Translate &amp; Speak (Easy → Hard)</h3>
+            <p>Random Hindi sentence screen par aayega — English mein bol kar batao aur turant score + pronunciation pao!</p>
+            <div class="sl-cta" style="color:#ea580c;">Start Unlimited Practice →</div>
+          </div>
+        </section>
+
         <!-- Free Talk -->
         <section class="section-block">
           <div class="section-head">
@@ -579,6 +592,58 @@
         <span id="lhXpPill" class="xp-pill">⭐ 0 XP</span>
       </header>
       <section id="lhBody" class="scroll-content"></section>
+    </main>
+
+    <!-- ====================================================================
+         FULLSCREEN VIEW: UNLIMITED HINDI -> ENGLISH SPEAKING DRILL
+         ==================================================================== -->
+    <main id="view-translate-drill" class="view lp-view">
+      <header class="lp-topbar">
+        <button id="tdBackBtn" class="icon-circle" aria-label="Back">←</button>
+        <div class="lp-title-wrap">
+          <div class="lp-title">🇮🇳 Hindi → English Speak</div>
+          <div class="lp-sub">Unlimited Random Sentences • Easy to Hard</div>
+        </div>
+        <div style="display:flex;gap:5px;">
+          <span id="tdStreakBadge" class="xp-pill">🔥 0</span>
+          <span id="tdDoneBadge" class="badge-pill ok">✅ 0</span>
+        </div>
+      </header>
+
+      <div class="scroll-content">
+        <!-- Difficulty Selector -->
+        <div class="seg-control full-seg" id="tdLevelSeg">
+          <button class="seg active" data-td-level="auto">⚡ Auto</button>
+          <button class="seg" data-td-level="easy">🟢 Easy</button>
+          <button class="seg" data-td-level="medium">🟡 Medium</button>
+          <button class="seg" data-td-level="hard">🔴 Hard</button>
+        </div>
+
+        <!-- Hindi Prompt Card -->
+        <section class="panel td-prompt-card">
+          <div class="rec-top" style="margin-bottom:8px;">
+            <span id="tdTopicTag" class="rec-badge">🟢 EASY</span>
+            <button id="tdSkipBtn" class="link-btn">Skip ↻</button>
+          </div>
+          <h2 id="tdHindiText" class="td-hindi">Loading...</h2>
+          <p id="tdHinglishText" class="td-hinglish"></p>
+
+          <button id="tdShowHintBtn" class="btn-outline" style="margin-top:10px;padding:7px 12px;font-size:12px;">💡 Show Word Hint</button>
+          <div id="tdHintWords" class="score-row hidden" style="justify-content:center;margin-top:10px;"></div>
+        </section>
+
+        <!-- Speak Controls -->
+        <section class="panel" style="text-align:center;">
+          <button id="tdMicBtn" class="btn-primary full-w" style="height:54px;font-size:15px;">🎙️ Tap to Speak English</button>
+          <form id="tdTypeForm" class="inline-text-bar" style="margin-top:10px;">
+            <input type="text" id="tdTypeInput" placeholder="Or type English translation..." autocomplete="off" />
+            <button type="submit" class="send-circle">➤</button>
+          </form>
+        </section>
+
+        <!-- Instant AI Evaluation Result Card -->
+        <section id="tdResultCard" class="panel hidden"></section>
+      </div>
     </main>
 
     <!-- Native Bottom Navigation Bar -->
