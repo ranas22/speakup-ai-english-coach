@@ -23,6 +23,7 @@ const SYNC_TABLES = [
 ];
 
 const DUMMY_IDS = new Set(['member-priya', 'member-rohan', 'member-ananya']);
+const TEST_PHONES = new Set(['+919876500111', '+919876500112', '+919876500119', '+919876500120']);
 const DEFAULT_FIREBASE_DB_URL = 'https://english-ai-a57e2-default-rtdb.firebaseio.com';
 
 let backupTimer = null;
@@ -40,8 +41,8 @@ function upsertRows(db, table, rows) {
   let inserted = 0;
   for (const row of rows) {
     if (!row || typeof row !== 'object') continue;
-    // Skip removed dummy accounts & their threads/messages
-    if (table === 'Users' && DUMMY_IDS.has(row.id)) continue;
+    // Skip removed dummy/test accounts & their threads/messages
+    if (table === 'Users' && (DUMMY_IDS.has(row.id) || TEST_PHONES.has(row.phone_e164))) continue;
     if (table === 'ChatThreads' && (DUMMY_IDS.has(row.user_a_id) || DUMMY_IDS.has(row.user_b_id))) continue;
     if (table === 'ChatMessages' && DUMMY_IDS.has(row.sender_id)) continue;
 
@@ -92,11 +93,14 @@ async function restoreFromCloud(db) {
       }
     } catch {}
 
-    // Ensure dummy members stay purged
+    // Ensure dummy & test members stay purged
     for (const id of DUMMY_IDS) {
       db.prepare('DELETE FROM ChatMessages WHERE sender_id = ?').run(id);
       db.prepare('DELETE FROM ChatThreads WHERE user_a_id = ? OR user_b_id = ?').run(id, id);
       db.prepare('DELETE FROM Users WHERE id = ?').run(id);
+    }
+    for (const ph of TEST_PHONES) {
+      db.prepare('DELETE FROM Users WHERE phone_e164 = ?').run(ph);
     }
 
     db.exec('PRAGMA foreign_keys = ON;');
