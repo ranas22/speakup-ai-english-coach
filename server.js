@@ -59,7 +59,7 @@ app.use('/api/beginner', beginnerRoutes);
 // Boot: Restore permanent cloud state from Firebase before accepting traffic
 async function boot() {
   await restoreFromCloud(db);
-  startHourlyScheduler();
+  await startHourlyScheduler();
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`SpeakUp AI (Voice Coach + Verified Chat + P2P Calls + Cloud Sync) running on port ${PORT}`);
   });

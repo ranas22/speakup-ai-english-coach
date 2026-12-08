@@ -100,9 +100,10 @@ const FALLBACK_MICRO_CONTENT = {
   ]
 };
 
+const DEFAULT_FIREBASE_DB_URL = 'https://english-ai-a57e2-default-rtdb.firebaseio.com';
 let vapidKeys = null;
 
-function initWebPush() {
+async function initWebPush() {
   if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
     vapidKeys = {
       publicKey: process.env.VAPID_PUBLIC_KEY,
@@ -111,8 +112,30 @@ function initWebPush() {
   } else if (fs.existsSync(VAPID_FILE)) {
     vapidKeys = JSON.parse(fs.readFileSync(VAPID_FILE, 'utf8'));
   } else {
-    vapidKeys = webpush.generateVAPIDKeys();
-    fs.writeFileSync(VAPID_FILE, JSON.stringify(vapidKeys, null, 2));
+    // Try restoring permanent VAPID keys from Firebase so background Push never breaks after Render restarts!
+    const baseUrl = (process.env.FIREBASE_DB_URL || DEFAULT_FIREBASE_DB_URL).trim().replace(/\/+$/, '');
+    try {
+      const res = await fetch(`${baseUrl}/speakup_vapid.json`);
+      if (res.ok) {
+        const cloudKeys = await res.json();
+        if (cloudKeys && cloudKeys.publicKey && cloudKeys.privateKey) {
+          vapidKeys = cloudKeys;
+          fs.writeFileSync(VAPID_FILE, JSON.stringify(vapidKeys, null, 2));
+        }
+      }
+    } catch {}
+
+    if (!vapidKeys) {
+      vapidKeys = webpush.generateVAPIDKeys();
+      fs.writeFileSync(VAPID_FILE, JSON.stringify(vapidKeys, null, 2));
+      try {
+        await fetch(`${baseUrl}/speakup_vapid.json`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(vapidKeys)
+        });
+      } catch {}
+    }
   }
 
   webpush.setVapidDetails(
@@ -281,8 +304,8 @@ async function runSchedulerTick() {
   }
 }
 
-function startHourlyScheduler() {
-  initWebPush();
+async function startHourlyScheduler() {
+  await initWebPush();
   if (schedulerTimer) clearInterval(schedulerTimer);
   schedulerTimer = setInterval(runSchedulerTick, 5 * 60 * 1000);
   console.log('[Scheduler] Hourly Smart Micro-Practice Worker active (checking every 5m).');
