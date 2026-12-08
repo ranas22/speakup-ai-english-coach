@@ -930,7 +930,8 @@ async function bootstrap() {
     }
   } catch {}
 
-  // Check if user already has a valid session token OR saved login (auto-reconnects seamlessly after server restarts!)
+  // Check if user already has a valid session token OR saved login (NEVER flash login screen!)
+  const saved = getSavedLogin();
   if (getAuthToken()) {
     try {
       const me = await api.getMe();
@@ -942,13 +943,25 @@ async function bootstrap() {
       chatController.updateUnreadBadge(me.unreadChatCount || 0);
       await unlockAuthenticatedApp();
       return;
-    } catch {
-      setAuthToken('');
+    } catch (err) {
+      // Only clear token if server explicitly rejected it (401), never on temporary network lag
+      if (err && err.status === 401) {
+        setAuthToken('');
+      } else if (saved) {
+        // Offline / waking up: still open app shell smoothly!
+        state.user = {
+          id: 'cached',
+          name: saved.name || 'Member',
+          bio: saved.bio || '',
+          english_level: saved.english_level || 'beginner'
+        };
+        await unlockAuthenticatedApp();
+        return;
+      }
     }
   }
 
   // Silent Auto-Reconnect if user previously logged in on this device
-  const saved = getSavedLogin();
   if (saved && saved.mobileNumber) {
     try {
       const res = await api.directLogin({
@@ -971,7 +984,7 @@ async function bootstrap() {
     } catch {}
   }
 
-  // Otherwise show Login Gate
+  // Only show Login Gate for brand-new / explicitly signed-out users
   $('authGate').classList.remove('hidden');
   $('appShell').classList.add('hidden');
 }
