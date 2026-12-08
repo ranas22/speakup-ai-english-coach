@@ -11,6 +11,20 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+function formatLastSeen(iso) {
+  if (!iso) return 'Offline';
+  try {
+    const d = new Date(iso.endsWith('Z') ? iso : iso + 'Z');
+    const diffSec = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+    if (diffSec < 60) return 'Active just now';
+    if (diffSec < 3600) return `Last seen ${Math.floor(diffSec / 60)}m ago`;
+    if (diffSec < 86400) return `Last seen ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    return `Last seen ${d.toLocaleDateString()}`;
+  } catch {
+    return 'Offline';
+  }
+}
+
 function formatTime(iso) {
   if (!iso) return '';
   try {
@@ -123,8 +137,24 @@ export function createChatController({ showToast, switchView, getCurrentUser }) 
     const token = getAuthToken();
     if (!token || typeof window.io === 'undefined') return;
 
-    socket = window.io({ auth: { token } });
+    socket = window.io({
+      auth: { token },
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1500,
+      transports: ['websocket', 'polling']
+    });
     p2pEngine = new P2PCallEngine({ socket, showToast });
+
+    // Reconnect immediately when mobile app returns to foreground or network switches
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && socket && !socket.connected) {
+        socket.connect();
+      }
+    });
+    window.addEventListener('online', () => {
+      if (socket && !socket.connected) socket.connect();
+    });
 
     socket.on('chat:message', ({ threadId, message, sender }) => {
       const me = getCurrentUser();
@@ -183,10 +213,18 @@ export function createChatController({ showToast, switchView, getCurrentUser }) 
       }
     });
 
-    socket.on('presence:update', ({ userId, isOnline }) => {
+    socket.on('presence:update', ({ userId, isOnline, lastSeenAt }) => {
       if (activeThread && activeThread.peer.id === userId) {
         activeThread.peer.is_online = isOnline;
-        $('waPeerStatus').textContent = isOnline ? 'online' : 'offline';
+        activeThread.peer.last_seen_at = lastSeenAt || new Date().toISOString();
+        $('waPeerStatus').textContent = isOnline ? 'online' : formatLastSeen(activeThread.peer.last_seen_at);
+      }
+      // Refresh visible lists live so online dots update immediately!
+      if (!$('membersDirList').classList.contains('hidden')) {
+        loadMembersDirectory($('memberSearchInput').value);
+      }
+      if (!$('recentChatsList').classList.contains('hidden')) {
+        loadRecentChats();
       }
     });
   }
@@ -269,7 +307,7 @@ export function createChatController({ showToast, switchView, getCurrentUser }) 
             </div>
             <div class="wa-row-sub">
               <span class="wa-preview">${escapeHtml(m.bio || 'Verified English Learner')}</span>
-              <span class="wa-time">${m.is_online ? '🟢 Online' : 'Offline'}</span>
+              <span class="wa-time">${m.is_online ? '🟢 Online' : formatLastSeen(m.last_seen_at)}</span>
             </div>
           </div>
         `;
@@ -291,7 +329,7 @@ export function createChatController({ showToast, switchView, getCurrentUser }) 
 
       $('waPeerAvatar').src = thread.peer.avatar_url;
       $('waPeerName').textContent = thread.peer.name;
-      $('waPeerStatus').textContent = thread.peer.is_online ? 'online' : 'offline';
+      $('waPeerStatus').textContent = thread.peer.is_online ? 'online' : formatLastSeen(thread.peer.last_seen_at);
       $('waBlockedBar').classList.toggle('hidden', !thread.isBlocked);
       $('waComposer').classList.toggle('hidden', thread.isBlocked);
 
