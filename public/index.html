@@ -170,6 +170,19 @@
           </div>
         </section>
 
+        <!-- Self-Learning 4-Year .NET Developer AI Interview Entry Card -->
+        <section class="section-block">
+          <div class="dotnet-entry-card" id="openDotnetInterviewBtn">
+            <div class="rec-top">
+              <span class="beg-pill" style="background:#5b21b6;">💻 .NET 4+ YRS INTERVIEW</span>
+              <span class="xp-pill" style="background:#f3e8ff;color:#6d28d9;">🧠 Self-Learning</span>
+            </div>
+            <h3>.NET Developer AI Mock Interview</h3>
+            <p>Zero-repeat 4-year .NET questions (C#, ASP.NET Core, EF Core, SQL, Async, Microservices) — bol kar answer do aur senior-level correction pao!</p>
+            <div class="sl-cta" style="color:#6d28d9;">Start .NET Voice Interview →</div>
+          </div>
+        </section>
+
         <!-- Free Talk -->
         <section class="section-block">
           <div class="section-head">
@@ -643,6 +656,65 @@
 
         <!-- Instant AI Evaluation Result Card -->
         <section id="tdResultCard" class="panel hidden"></section>
+      </div>
+    </main>
+
+    <!-- ====================================================================
+         FULLSCREEN VIEW: SELF-LEARNING 4-YEAR .NET DEVELOPER AI INTERVIEW
+         ==================================================================== -->
+    <main id="view-dotnet-interview" class="view lp-view">
+      <header class="lp-topbar">
+        <button id="dnBackBtn" class="icon-circle" aria-label="Back">←</button>
+        <div class="lp-title-wrap">
+          <div class="lp-title">💻 .NET Interview (4+ Yrs)</div>
+          <div class="lp-sub">Self-Learning • Zero-Repeat Voice AI</div>
+        </div>
+        <div style="display:flex;gap:5px;">
+          <span id="dnTotalBadge" class="xp-pill">🧠 0 Qs</span>
+          <span id="dnAvgBadge" class="badge-pill ok">⚡ 0%</span>
+        </div>
+      </header>
+
+      <div class="scroll-content">
+        <!-- Topic Focus Selector -->
+        <section class="panel" style="padding:10px 12px;">
+          <label class="field-label" style="margin-bottom:6px;display:block;">Interview Focus Mode</label>
+          <select id="dnTopicSelect" class="input-field">
+            <option value="adaptive">🧠 Adaptive Self-Learning (All 12 .NET Domains — Zero Repeat)</option>
+          </select>
+        </section>
+
+        <!-- Self-Learning Skill Memory Bar -->
+        <section id="dnSkillSummary" class="panel dn-skill-bar"></section>
+
+        <!-- Interviewer Question Card -->
+        <section class="panel dn-q-card">
+          <div class="rec-top" style="margin-bottom:6px;">
+            <span id="dnTopicTag" class="rec-badge" style="background:#5b21b6;">🟣 4-YR SENIOR</span>
+            <span id="dnContextTag" class="xp-pill" style="background:#f3e8ff;color:#6d28d9;">Interview</span>
+          </div>
+          <div id="dnQuestionText" class="dn-q-text">Loading 4-Year .NET Interview question...</div>
+          <div id="dnAdaptiveReason" class="dn-adaptive-note"></div>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+            <button id="dnReplayQBtn" class="btn-outline" style="flex:1;">🔊 Listen Question</button>
+            <button id="dnShowHintBtn" class="btn-outline" style="flex:1;">💡 Hint / Hindi</button>
+            <button id="dnSkipBtn" class="btn-outline">⏭️ Next</button>
+          </div>
+          <div id="dnHintBox" class="dn-feedback-block info hidden" style="margin-top:10px;"></div>
+        </section>
+
+        <!-- Speak or Type Answer Controls -->
+        <section class="panel" style="text-align:center;">
+          <button id="dnMicBtn" class="btn-primary full-w" style="height:54px;font-size:15px;">🎙️ Tap &amp; Speak Answer in English</button>
+          <div class="inline-text-bar" style="margin-top:10px;">
+            <input type="text" id="dnTypeInput" placeholder="Or type your .NET answer here..." autocomplete="off" />
+            <button id="dnTypeSendBtn" type="button" class="send-circle">➤</button>
+          </div>
+        </section>
+
+        <!-- Senior Interviewer Evaluation Card -->
+        <section id="dnResultCard" class="panel hidden"></section>
       </div>
     </main>
 

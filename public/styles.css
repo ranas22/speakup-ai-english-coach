@@ -1294,3 +1294,80 @@ body.dark-theme .translate-entry-card p { color: #cbd5e1; }
 .td-prompt-card { text-align: center; padding: 20px 16px; }
 .td-hindi { font-size: 21px; font-weight: 800; line-height: 1.45; color: var(--text); margin-bottom: 6px; }
 .td-hinglish { font-size: 14px; color: var(--primary); font-weight: 600; }
+
+/* Self-Learning 4-Year .NET Developer AI Interview */
+.dotnet-entry-card {
+  background: linear-gradient(135deg, #f5f3ff, #ede9fe);
+  border: 1.5px solid #c4b5fd;
+  border-radius: 18px;
+  padding: 16px;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.dotnet-entry-card:active { transform: scale(0.985); }
+.dotnet-entry-card h3 { font-size: 17px; margin: 6px 0 4px; color: #3b0764; }
+.dotnet-entry-card p { font-size: 13px; color: #5b21b6; line-height: 1.45; margin: 0; }
+body.dark-theme .dotnet-entry-card { background: linear-gradient(135deg, #2e1065, #1e1b4b); border-color: #7c3aed; }
+body.dark-theme .dotnet-entry-card h3 { color: #f5f3ff; }
+body.dark-theme .dotnet-entry-card p { color: #ddd6fe; }
+
+.dn-q-card {
+  padding: 18px 16px;
+  background: linear-gradient(180deg, #faf5ff, #ffffff);
+  border: 1.5px solid #ddd6fe;
+}
+body.dark-theme .dn-q-card { background: linear-gradient(180deg, #1e1b4b, #111827); border-color: #5b21b6; }
+.dn-q-text { font-size: 17px; font-weight: 700; line-height: 1.45; color: var(--text); margin: 8px 0; }
+.dn-adaptive-note { font-size: 12px; color: #6d28d9; font-weight: 600; margin-bottom: 10px; }
+body.dark-theme .dn-adaptive-note { color: #c4b5fd; }
+
+.dn-skill-bar { padding: 10px 12px; font-size: 12.5px; }
+.dn-skill-row { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.dn-chips-line { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 4px; }
+.dn-chip { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+.dn-chip.weak { background: #fef3c7; color: #b45309; }
+.dn-chip.strong { background: #dcfce7; color: #15803d; }
+
+.dn-verdict-pill { font-size: 12px; font-weight: 800; padding: 4px 10px; border-radius: 999px; }
+.dn-verdict-pill.strong-hire { background: #16a34a; color: #fff; }
+.dn-verdict-pill.hire { background: #4f46e5; color: #fff; }
+.dn-verdict-pill.borderline { background: #d97706; color: #fff; }
+.dn-verdict-pill.needs-prep { background: #dc2626; color: #fff; }
+
+.dn-score-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.dn-score-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dn-score-box strong { font-size: 20px; color: var(--primary); }
+
+.dn-feedback-block {
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin: 8px 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.dn-feedback-block ul { margin: 4px 0 0 18px; padding: 0; }
+.dn-feedback-block.ok { background: #f0fdf4; border: 1px solid #bbf7d0; color: #14532d; }
+.dn-feedback-block.warn { background: #fffbeb; border: 1px solid #fde68a; color: #78350f; }
+.dn-feedback-block.info { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; }
+.dn-feedback-block.tip { background: #fdf4ff; border: 1px solid #f0abfc; color: #581c87; }
+body.dark-theme .dn-feedback-block.ok { background: #052e16; border-color: #166534; color: #dcfce7; }
+body.dark-theme .dn-feedback-block.warn { background: #451a03; border-color: #92400e; color: #fef3c7; }
+body.dark-theme .dn-feedback-block.info { background: #172554; border-color: #1d4ed8; color: #dbeafe; }
+body.dark-theme .dn-feedback-block.tip { background: #3b0764; border-color: #7e22ce; color: #f3e8ff; }
+
+.dn-ideal-box {
+  background: var(--bg);
+  border: 1.5px solid #818cf8;
+  border-radius: 12px;
+  padding: 12px;
+  margin: 10px 0;
+}

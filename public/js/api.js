@@ -299,5 +299,26 @@ export const api = {
       method: 'POST',
       headers: buildHeaders(false),
       body: formData
+    }),
+
+  // Self-Learning 4-Year .NET Developer AI Interview
+  getDotnetInterviewStats: () =>
+    request('/api/dotnet-interview/stats', { headers: buildHeaders(false) }),
+  getNextDotnetQuestion: payload =>
+    request('/api/dotnet-interview/next', {
+      method: 'POST',
+      headers: buildHeaders(true),
+      body: JSON.stringify(payload)
+    }),
+  evaluateDotnetAnswer: formData =>
+    request('/api/dotnet-interview/evaluate', {
+      method: 'POST',
+      headers: buildHeaders(false),
+      body: formData
+    }),
+  resetDotnetInterview: () =>
+    request('/api/dotnet-interview/reset', {
+      method: 'POST',
+      headers: buildHeaders(true)
     })
 };

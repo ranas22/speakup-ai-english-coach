@@ -18,6 +18,7 @@ const progressRoutes = require('./src/routes/progressRoutes');
 const lessonRoutes = require('./src/routes/lessonRoutes');
 const beginnerRoutes = require('./src/routes/beginnerRoutes');
 const translateDrillRoutes = require('./src/routes/translateDrillRoutes');
+const dotnetInterviewRoutes = require('./src/routes/dotnetInterviewRoutes');
 
 const app = express();
 const server = http.createServer(app);
@@ -60,6 +61,7 @@ app.use('/api/progress', progressRoutes);
 app.use('/api/lessons', lessonRoutes);
 app.use('/api/beginner', beginnerRoutes);
 app.use('/api/translate-drill', translateDrillRoutes);
+app.use('/api/dotnet-interview', dotnetInterviewRoutes);
 
 // Boot: Restore permanent cloud state from Firebase before accepting traffic
 async function boot() {

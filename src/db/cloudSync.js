@@ -19,7 +19,8 @@ const SYNC_TABLES = [
   'VocabularyBank',
   'DailyStreaks',
   'UserLessonProgress',
-  'BeginnerProgress'
+  'BeginnerProgress',
+  'DotnetInterviewHistory'
 ];
 
 const DUMMY_IDS = new Set(['member-priya', 'member-rohan', 'member-ananya']);

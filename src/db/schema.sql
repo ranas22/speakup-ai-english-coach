@@ -340,3 +340,28 @@ CREATE TABLE IF NOT EXISTS BeginnerProgress (
 );
 
 CREATE INDEX IF NOT EXISTS idx_beginner_prog_user ON BeginnerProgress(user_id, activity_type);
+
+-- ============================================================================
+-- Self-Learning 4-Year .NET Developer AI Interview Memory
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS DotnetInterviewHistory (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  topic TEXT NOT NULL,
+  subtopic TEXT NOT NULL,
+  difficulty TEXT NOT NULL DEFAULT 'senior',      -- mid | senior | architect
+  question TEXT NOT NULL,
+  user_answer TEXT,
+  tech_score INTEGER DEFAULT 0,
+  comm_score INTEGER DEFAULT 0,
+  overall_score INTEGER DEFAULT 0,
+  verdict TEXT,
+  missing_concepts_json TEXT,
+  ideal_answer TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (user_id) REFERENCES Users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_dotnet_interview_user ON DotnetInterviewHistory(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_dotnet_interview_topic ON DotnetInterviewHistory(user_id, topic);

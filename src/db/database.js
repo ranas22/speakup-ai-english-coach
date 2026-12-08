@@ -992,6 +992,99 @@ const repo = {
         updated_at = datetime('now')
     `).run(userId, activityType, itemId, Math.min(100, Math.max(0, Math.round(Number(score) || 88))));
     this.recordDailyActivity(userId, { speakingSeconds: 25, microPromptsCompleted: 1 });
+  },
+
+  // --- Self-Learning 4-Year .NET Developer AI Interview ---
+  recordDotnetInterviewAttempt(userId, {
+    topic,
+    subtopic,
+    difficulty = 'senior',
+    question,
+    userAnswer = '',
+    techScore = 0,
+    commScore = 0,
+    overallScore = 0,
+    verdict = 'Borderline',
+    missingConcepts = [],
+    idealAnswer = ''
+  }) {
+    const id = crypto.randomUUID();
+    db.prepare(`
+      INSERT INTO DotnetInterviewHistory (
+        id, user_id, topic, subtopic, difficulty, question, user_answer,
+        tech_score, comm_score, overall_score, verdict, missing_concepts_json, ideal_answer
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id,
+      userId,
+      String(topic || 'C# & .NET'),
+      String(subtopic || 'general').toLowerCase().slice(0, 100),
+      String(difficulty || 'senior'),
+      String(question || ''),
+      String(userAnswer || ''),
+      Math.min(100, Math.max(0, Math.round(Number(techScore) || 0))),
+      Math.min(100, Math.max(0, Math.round(Number(commScore) || 0))),
+      Math.min(100, Math.max(0, Math.round(Number(overallScore) || 0))),
+      String(verdict || 'Borderline'),
+      JSON.stringify(Array.isArray(missingConcepts) ? missingConcepts : []),
+      String(idealAnswer || '')
+    );
+    this.recordDailyActivity(userId, { speakingSeconds: 45, microPromptsCompleted: 1 });
+    return id;
+  },
+
+  getDotnetInterviewHistory(userId, limit = 120) {
+    return db.prepare(`
+      SELECT id, topic, subtopic, difficulty, question, user_answer,
+             tech_score, comm_score, overall_score, verdict, missing_concepts_json, ideal_answer, created_at
+      FROM DotnetInterviewHistory
+      WHERE user_id = ?
+      ORDER BY created_at DESC
+      LIMIT ?
+    `).all(userId, limit);
+  },
+
+  getDotnetInterviewStats(userId) {
+    const rows = this.getDotnetInterviewHistory(userId, 200);
+    const total = rows.length;
+    const avgTech = total ? Math.round(rows.reduce((s, r) => s + (Number(r.tech_score) || 0), 0) / total) : 0;
+    const avgComm = total ? Math.round(rows.reduce((s, r) => s + (Number(r.comm_score) || 0), 0) / total) : 0;
+    const avgOverall = total ? Math.round(rows.reduce((s, r) => s + (Number(r.overall_score) || 0), 0) / total) : 0;
+
+    const byTopic = new Map();
+    for (const r of rows) {
+      const entry = byTopic.get(r.topic) || { topic: r.topic, count: 0, sumTech: 0, sumOverall: 0 };
+      entry.count += 1;
+      entry.sumTech += Number(r.tech_score) || 0;
+      entry.sumOverall += Number(r.overall_score) || 0;
+      byTopic.set(r.topic, entry);
+    }
+
+    const topicBreakdown = Array.from(byTopic.values()).map(t => ({
+      topic: t.topic,
+      count: t.count,
+      avgTech: Math.round(t.sumTech / t.count),
+      avgOverall: Math.round(t.sumOverall / t.count)
+    })).sort((a, b) => a.avgTech - b.avgTech);
+
+    const weakTopics = topicBreakdown.filter(t => t.avgTech < 72).map(t => t.topic);
+    const strongTopics = topicBreakdown.filter(t => t.avgTech >= 80).map(t => t.topic);
+
+    return {
+      totalAsked: total,
+      avgTech,
+      avgComm,
+      avgOverall,
+      weakTopics,
+      strongTopics,
+      topicBreakdown
+    };
+  },
+
+  clearDotnetInterviewHistory(userId) {
+    db.prepare('DELETE FROM DotnetInterviewHistory WHERE user_id = ?').run(userId);
+    return { cleared: true };
   }
 };
 
@@ -1003,7 +1096,8 @@ const WRITE_METHODS = new Set([
   'updateNotificationPrefs', 'createNotificationLog', 'markNotificationCompleted',
   'createSession', 'completeSession', 'addTranscript', 'updateTranscriptCorrection',
   'logMistake', 'markMistakeMastered', 'addVocabulary', 'recordDailyActivity',
-  'saveLessonStageProgress', 'completeLessonProgress', 'recordBeginnerProgress'
+  'saveLessonStageProgress', 'completeLessonProgress', 'recordBeginnerProgress',
+  'recordDotnetInterviewAttempt', 'clearDotnetInterviewHistory'
 ]);
 
 const syncedRepo = new Proxy(repo, {
