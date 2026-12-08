@@ -22,7 +22,9 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: { origin: '*' },
-  maxHttpBufferSize: 5e6
+  maxHttpBufferSize: 5e6,
+  pingInterval: 20000,
+  pingTimeout: 25000
 });
 
 app.set('io', io);

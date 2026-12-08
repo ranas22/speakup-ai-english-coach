@@ -142,18 +142,30 @@ export function createChatController({ showToast, switchView, getCurrentUser }) 
       reconnection: true,
       reconnectionAttempts: Infinity,
       reconnectionDelay: 1500,
+      reconnectionDelayMax: 5000,
       transports: ['websocket', 'polling']
     });
     p2pEngine = new P2PCallEngine({ socket, showToast });
 
+    socket.on('connect_error', () => {
+      const latestToken = getAuthToken();
+      if (latestToken && socket) {
+        socket.auth = { token: latestToken };
+      }
+    });
+
     // Reconnect immediately when mobile app returns to foreground or network switches
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && socket && !socket.connected) {
+        socket.auth = { token: getAuthToken() };
         socket.connect();
       }
     });
     window.addEventListener('online', () => {
-      if (socket && !socket.connected) socket.connect();
+      if (socket && !socket.connected) {
+        socket.auth = { token: getAuthToken() };
+        socket.connect();
+      }
     });
 
     socket.on('chat:message', ({ threadId, message, sender }) => {
