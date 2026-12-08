@@ -1252,3 +1252,27 @@ body.dark-theme .wa-thread-view {
   place-items: center;
   box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);
 }
+
+/* ============================================================================
+   ANDROID STATUS BAR / NOTCH SAFE-AREA CLEARANCE (EASY TAPPING ON MOBILE!)
+   ============================================================================ */
+.topbar, .wa-header, .ai-call-header, .lp-topbar {
+  padding-top: calc(12px + env(safe-area-inset-top, 0px));
+}
+body.native-android .topbar,
+body.native-android .wa-header,
+body.native-android .ai-call-header,
+body.native-android .lp-topbar {
+  padding-top: max(38px, calc(12px + env(safe-area-inset-top, 0px)));
+}
+body.native-android .bottom-nav,
+body.native-android .wa-composer,
+body.native-android .ai-call-dock {
+  padding-bottom: max(18px, calc(10px + env(safe-area-inset-bottom, 0px)));
+}
+body.native-android .rt-notif-banner {
+  top: 42px;
+}
+body.native-android .p2p-top-overlay {
+  top: 44px;
+}

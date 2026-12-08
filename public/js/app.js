@@ -102,6 +102,9 @@ window.celebrateConfetti = function celebrateConfetti() {
 };
 
 function initTheme() {
+  if (/SpeakUpAINative/i.test(navigator.userAgent)) {
+    document.body.classList.add('native-android');
+  }
   const saved = localStorage.getItem('speakup_theme_v2');
   const isDark = saved === 'dark';
   document.body.classList.toggle('dark-theme', isDark);
