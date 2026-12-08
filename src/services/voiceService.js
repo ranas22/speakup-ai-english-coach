@@ -1,5 +1,6 @@
 const OpenAI = require('openai');
-const { resolveVoice, resolveSpeed } = require('./openaiClient');
+const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
+const { resolveVoice, resolveEdgeNeuralVoice, resolveSpeed } = require('./openaiClient');
 const {
   buildConversationalCoachPrompt,
   buildShadowingEvaluatorPrompt
@@ -119,8 +120,35 @@ async function transcribeAudio(openai, fileBuffer, mimeType = 'audio/webm') {
   return (result.text || '').trim();
 }
 
+async function synthesizeWithFreeEdgeTts({ text, accent = 'US', voiceId = 'nova', speed = 1.0 }) {
+  const edgeVoice = resolveEdgeNeuralVoice(accent, voiceId);
+  const clamped = resolveSpeed(speed);
+  const ratePct = Math.round((clamped - 1.0) * 100);
+  const rateStr = `${ratePct >= 0 ? '+' : ''}${ratePct}%`;
+
+  const tts = new MsEdgeTTS();
+  await tts.setMetadata(edgeVoice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+  const { audioStream } = tts.toStream(String(text).slice(0, 1500), { rate: rateStr });
+  const chunks = [];
+  for await (const chunk of audioStream) {
+    chunks.push(chunk);
+  }
+  const buffer = Buffer.concat(chunks);
+  if (buffer.length < 200) throw new Error('Empty Edge TTS audio');
+  return buffer.toString('base64');
+}
+
 async function synthesizeSpeech(openai, { text, accent = 'US', voiceId = null, speed = 1.0 }) {
   if (!text || !String(text).trim()) return null;
+
+  // 1. FREE Microsoft Edge Neural TTS first (saves ~70% of OpenAI bill, natural US/UK/IN Female & Male voices!)
+  try {
+    return await synthesizeWithFreeEdgeTts({ text, accent, voiceId: voiceId || 'nova', speed });
+  } catch (err) {
+    console.warn('[TTS] Free Edge TTS fallback to OpenAI TTS:', err.message);
+  }
+
+  // 2. Automatic OpenAI TTS fallback
   const voice = resolveVoice(accent, voiceId);
   const ttsSpeed = resolveSpeed(speed);
 
