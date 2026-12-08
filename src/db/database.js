@@ -23,6 +23,11 @@ const db = new DatabaseSync(DB_PATH);
 const schemaSql = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
 db.exec(schemaSql);
 
+// Safe column migration for native Android FCM token
+try {
+  db.exec('ALTER TABLE Users ADD COLUMN fcm_token TEXT;');
+} catch {}
+
 const DEFAULT_USER_ID = 'default-user';
 
 const DUMMY_MEMBER_IDS = ['member-priya', 'member-rohan', 'member-ananya'];
@@ -222,7 +227,7 @@ const repo = {
   updateUser(userId, fields = {}) {
     const allowed = [
       'name', 'avatar_url', 'bio', 'english_level', 'preferred_accent',
-      'speaking_speed', 'voice_id', 'timezone', 'daily_goal_minutes', 'is_online'
+      'speaking_speed', 'voice_id', 'timezone', 'daily_goal_minutes', 'is_online', 'fcm_token'
     ];
     const updates = [];
     const values = [];

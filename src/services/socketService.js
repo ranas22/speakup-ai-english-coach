@@ -182,13 +182,16 @@ function attachSocketServer(io) {
       activeCallByUser.set(userId, stateObj);
       activeCallByUser.set(peerId, stateObj);
 
-      // Always send high-priority background Push Notification so locked/offline phones ring immediately!
+      // Always send high-priority background Push Notification (Native FCM + Web Push) so locked/offline phones ring immediately!
       sendChatPushNotification({
         recipientId: peerId,
         senderName: callerPublic?.name,
         preview: `${callType === 'video' ? '📹 Incoming Video Call' : '📞 Incoming Audio Call'} — Tap to Answer!`,
         senderId: userId,
-        threadId
+        threadId,
+        pushType: 'incoming_call',
+        callType,
+        callId: callLog.id
       });
 
       // Also emit over Socket.IO if currently connected

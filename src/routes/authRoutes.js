@@ -343,4 +343,12 @@ router.post('/avatar', requireVerifiedAuth, avatarUpload.single('avatar'), (req,
   res.json({ ok: true, avatar_url: avatarUrl });
 });
 
+// 6. Save Native Android FCM Push Token
+router.post('/fcm-token', requireVerifiedAuth, (req, res) => {
+  const token = String(req.body?.fcmToken || '').trim();
+  if (!token) return res.status(400).json({ error: 'fcmToken required' });
+  repo.updateUser(req.user.id, { fcm_token: token });
+  res.json({ ok: true });
+});
+
 module.exports = router;

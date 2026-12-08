@@ -374,6 +374,29 @@ async function unlockAuthenticatedApp() {
   await notifController.autoSyncPushIfGranted();
   await notifController.handleDeepLinkOnLoad();
 
+  // Native Android APK Bridge: register FCM token automatically if running inside Native SpeakUp Android App
+  if (window.SpeakUpNative && typeof window.SpeakUpNative.getFcmToken === 'function') {
+    try {
+      const fcmToken = window.SpeakUpNative.getFcmToken();
+      if (fcmToken) {
+        fetch('/api/auth/fcm-token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken()}` },
+          body: JSON.stringify({ fcmToken })
+        }).catch(() => {});
+      }
+    } catch {}
+  }
+  window.onNativeFcmToken = fcmToken => {
+    if (fcmToken && getAuthToken()) {
+      fetch('/api/auth/fcm-token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken()}` },
+        body: JSON.stringify({ fcmToken })
+      }).catch(() => {});
+    }
+  };
+
   // Deep-link from real-time chat push notification (?action=chat&peerId=...)
   const params = new URLSearchParams(window.location.search);
   if (params.get('action') === 'chat' && params.get('peerId')) {

@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const webpush = require('web-push');
 const OpenAI = require('openai');
 const { repo, DATA_DIR } = require('../db/database');
@@ -311,22 +312,120 @@ async function startHourlyScheduler() {
   console.log('[Scheduler] Hourly Smart Micro-Practice Worker active (checking every 5m).');
 }
 
-async function sendChatPushNotification({ recipientId, senderName, preview, senderId, threadId }) {
+// Zero-dependency FCM HTTP v1 High-Priority Native Android Push
+let fcmAccessTokenCache = { token: null, expiresAt: 0 };
+
+async function getFcmAccessToken() {
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  if (!raw) return null;
+  if (fcmAccessTokenCache.token && Date.now() < fcmAccessTokenCache.expiresAt - 60000) {
+    return fcmAccessTokenCache;
+  }
+  try {
+    const sa = JSON.parse(raw);
+    const now = Math.floor(Date.now() / 1000);
+    const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
+    const claim = Buffer.from(
+      JSON.stringify({
+        iss: sa.client_email,
+        scope: 'https://www.googleapis.com/auth/firebase.messaging',
+        aud: 'https://oauth2.googleapis.com/token',
+        exp: now + 3600,
+        iat: now
+      })
+    ).toString('base64url');
+    const signer = crypto.createSign('RSA-SHA256');
+    signer.update(`${header}.${claim}`);
+    const sig = signer.sign(sa.private_key, 'base64url');
+    const jwt = `${header}.${claim}.${sig}`;
+
+    const res = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+        assertion: jwt
+      })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.access_token) return null;
+    fcmAccessTokenCache = {
+      token: data.access_token,
+      projectId: sa.project_id,
+      expiresAt: Date.now() + (data.expires_in || 3500) * 1000
+    };
+    return fcmAccessTokenCache;
+  } catch (err) {
+    console.warn('[FCM] OAuth token error:', err.message);
+    return null;
+  }
+}
+
+async function sendNativeFcmPush({ fcmToken, data = {} }) {
+  if (!fcmToken) return;
+  const auth = await getFcmAccessToken();
+  if (!auth || !auth.token || !auth.projectId) return;
+
+  const stringData = {};
+  for (const [k, v] of Object.entries(data)) {
+    stringData[k] = String(v ?? '');
+  }
+
+  try {
+    await fetch(`https://fcm.googleapis.com/v1/projects/${auth.projectId}/messages:send`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${auth.token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        message: {
+          token: fcmToken,
+          android: { priority: 'HIGH' },
+          data: stringData
+        }
+      })
+    });
+  } catch (err) {
+    console.warn('[FCM] Send failed:', err.message);
+  }
+}
+
+async function sendChatPushNotification({ recipientId, senderName, preview, senderId, threadId, pushType = 'chat_message', callType = '', callId = '' }) {
   try {
     const thread = repo.getThreadById(threadId);
     if (thread) {
       const isMuted = thread.user_a_id === recipientId ? Boolean(thread.muted_by_a) : Boolean(thread.muted_by_b);
-      if (isMuted) return;
+      if (isMuted && pushType === 'chat_message') return;
     }
+
+    // 1. Native Android High-Priority FCM Push (wakes locked/killed Android phones!)
+    const recipient = repo.getUser(recipientId);
+    if (recipient?.fcm_token) {
+      sendNativeFcmPush({
+        fcmToken: recipient.fcm_token,
+        data: {
+          type: pushType,
+          senderId: senderId || '',
+          senderName: senderName || 'SpeakUp Member',
+          preview: String(preview || '').slice(0, 140),
+          threadId: threadId || '',
+          callType: callType || '',
+          callId: callId || ''
+        }
+      });
+    }
+
+    // 2. Web Push fallback for browser users
     const prefs = repo.getNotificationPrefs(recipientId);
     if (!prefs?.push_subscription_json) return;
-    if (!vapidKeys) initWebPush();
+    if (!vapidKeys) await initWebPush();
 
     const subscription = JSON.parse(prefs.push_subscription_json);
     const payload = JSON.stringify({
       id: `chat-${Date.now()}`,
-      type: 'chat_message',
-      title: `💬 ${senderName || 'New Message'}`,
+      type: pushType,
+      title: pushType === 'incoming_call' ? `📞 ${senderName || 'Incoming Call'}` : `💬 ${senderName || 'New Message'}`,
       body: String(preview || 'Sent you a message').slice(0, 110),
       url: `/?action=chat&peerId=${encodeURIComponent(senderId)}`
     });
