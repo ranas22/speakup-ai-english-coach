@@ -43,6 +43,8 @@ self.addEventListener('push', event => {
       body: data.body,
       icon: '/icon-192.png',
       badge: '/icon-192.png',
+      vibrate: [250, 120, 250, 120, 250],
+      requireInteraction: true,
       tag: `speakup-hourly-${data.id || Date.now()}`,
       renotify: true,
       data: { url: data.url || '/' }

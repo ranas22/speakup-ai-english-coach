@@ -48,6 +48,19 @@ function attachSocketServer(io) {
     repo.setUserOnline(userId, true);
     io.emit('presence:update', { userId, isOnline: true });
 
+    // If an incoming call is currently ringing for this user while they were offline/background,
+    // immediately deliver the full-screen incoming call screen the instant they reconnect!
+    const pendingCall = activeCallByUser.get(userId);
+    if (pendingCall && pendingCall.calleeId === userId && !pendingCall.answered) {
+      const callerPublic = repo.sanitizePublicUser(repo.getUser(pendingCall.callerId));
+      socket.emit('call:incoming', {
+        callId: pendingCall.callId,
+        threadId: pendingCall.threadId,
+        callType: pendingCall.callType,
+        caller: callerPublic
+      });
+    }
+
     // =========================================================================
     // 1. WHATSAPP-STYLE REAL-TIME CHAT EVENTS
     // =========================================================================
@@ -140,27 +153,6 @@ function attachSocketServer(io) {
       if (repo.isBlocked(userId, peerId)) {
         return ack?.({ error: 'Call blocked due to privacy settings.' });
       }
-      if (!isUserOnline(peerId)) {
-        // Send background Web Push notification so recipient sees missed/incoming call alert!
-        const callerPublic = repo.sanitizePublicUser(repo.getUser(userId));
-        sendChatPushNotification({
-          recipientId: peerId,
-          senderName: callerPublic?.name,
-          preview: `${callType === 'video' ? '📹 Incoming Video Call' : '📞 Incoming Audio Call'} — Tap to open`,
-          senderId: userId,
-          threadId
-        });
-        // Log missed call immediately if peer is offline
-        const callLog = repo.createCallLog({ threadId, callerId: userId, calleeId: peerId, callType });
-        repo.updateCallLog(callLog.id, { status: 'missed', durationSeconds: 0 });
-        emitCallEventToChat(io, {
-          threadId,
-          senderId: userId,
-          peerId,
-          text: `${callType === 'video' ? '📹' : '📞'} Missed ${callType} call`
-        });
-        return ack?.({ error: 'Member is currently offline.' });
-      }
       if (activeCallByUser.has(peerId)) {
         return ack?.({ error: 'Member is currently on another call (Busy).' });
       }
@@ -168,7 +160,7 @@ function attachSocketServer(io) {
       const callLog = repo.createCallLog({ threadId, callerId: userId, calleeId: peerId, callType });
       const callerPublic = repo.sanitizePublicUser(repo.getUser(userId));
 
-      // 35-second unanswered ring timeout
+      // 45-second ring window (works even if callee is offline/background & wakes via Push!)
       const ringTimeout = setTimeout(() => {
         const cur = activeCallByUser.get(userId);
         if (cur && cur.callId === callLog.id && !cur.answered) {
@@ -184,12 +176,22 @@ function attachSocketServer(io) {
             text: `${callType === 'video' ? '📹' : '📞'} Missed ${callType} call`
           });
         }
-      }, 35000);
+      }, 45000);
 
       const stateObj = { callId: callLog.id, threadId, callerId: userId, calleeId: peerId, callType, answered: false, startedAt: null, ringTimeout };
       activeCallByUser.set(userId, stateObj);
       activeCallByUser.set(peerId, stateObj);
 
+      // Always send high-priority background Push Notification so locked/offline phones ring immediately!
+      sendChatPushNotification({
+        recipientId: peerId,
+        senderName: callerPublic?.name,
+        preview: `${callType === 'video' ? '📹 Incoming Video Call' : '📞 Incoming Audio Call'} — Tap to Answer!`,
+        senderId: userId,
+        threadId
+      });
+
+      // Also emit over Socket.IO if currently connected
       io.to(`user:${peerId}`).emit('call:incoming', {
         callId: callLog.id,
         threadId,
