@@ -197,38 +197,49 @@ export function createChatController({ showToast, switchView, getCurrentUser }) 
     badge.classList.toggle('hidden', !count || count <= 0);
   }
 
+  function renderRecentThreadsList(threads) {
+    const list = $('recentChatsList');
+    if (!threads.length) {
+      list.innerHTML = `<div class="panel" style="text-align:center;"><p class="muted">No conversations yet! Switch to <strong>All Verified Members</strong> to start practicing English with other learners.</p></div>`;
+      return;
+    }
+    list.innerHTML = '';
+    threads.forEach(t => {
+      const row = document.createElement('div');
+      row.className = 'wa-row';
+      row.innerHTML = `
+        <div class="avatar-wrap">
+          <img class="avatar-md" src="${escapeHtml(t.peer.avatar_url)}" alt="" />
+          ${t.peer.is_online ? '<span class="online-dot"></span>' : ''}
+        </div>
+        <div class="wa-row-body">
+          <div class="wa-row-top">
+            <strong>${escapeHtml(t.peer.name)} ${t.isMuted ? '🔕' : ''}</strong>
+            <span class="wa-time">${formatTime(t.lastMessageAt)}</span>
+          </div>
+          <div class="wa-row-sub">
+            <span class="wa-preview">${escapeHtml(t.lastMessagePreview || '')}</span>
+            ${t.unreadCount > 0 ? `<span class="wa-unread">${t.unreadCount}</span>` : ''}
+          </div>
+        </div>
+      `;
+      row.onclick = () => openThreadWithPeer(t.peer.id);
+      list.appendChild(row);
+    });
+  }
+
   async function loadRecentChats() {
+    // Instant cache render so recent chats never look empty while waking up
+    try {
+      const cached = JSON.parse(localStorage.getItem('speakup_recent_chats_cache') || 'null');
+      if (Array.isArray(cached) && cached.length) renderRecentThreadsList(cached);
+    } catch {}
+
     try {
       const { threads, unreadTotal } = await api.getChatThreads();
       updateUnreadBadge(unreadTotal);
-      const list = $('recentChatsList');
-      if (!threads.length) {
-        list.innerHTML = `<div class="panel" style="text-align:center;"><p class="muted">No conversations yet! Switch to <strong>All Verified Members</strong> to start practicing English with other learners.</p></div>`;
-        return;
-      }
-      list.innerHTML = '';
-      threads.forEach(t => {
-        const row = document.createElement('div');
-        row.className = 'wa-row';
-        row.innerHTML = `
-          <div class="avatar-wrap">
-            <img class="avatar-md" src="${escapeHtml(t.peer.avatar_url)}" alt="" />
-            ${t.peer.is_online ? '<span class="online-dot"></span>' : ''}
-          </div>
-          <div class="wa-row-body">
-            <div class="wa-row-top">
-              <strong>${escapeHtml(t.peer.name)} ${t.isMuted ? '🔕' : ''}</strong>
-              <span class="wa-time">${formatTime(t.lastMessageAt)}</span>
-            </div>
-            <div class="wa-row-sub">
-              <span class="wa-preview">${escapeHtml(t.lastMessagePreview || '')}</span>
-              ${t.unreadCount > 0 ? `<span class="wa-unread">${t.unreadCount}</span>` : ''}
-            </div>
-          </div>
-        `;
-        row.onclick = () => openThreadWithPeer(t.peer.id);
-        list.appendChild(row);
-      });
+      localStorage.setItem('speakup_recent_chats_cache', JSON.stringify(threads || []));
+      renderRecentThreadsList(threads || []);
     } catch (err) {
       console.warn('loadRecentChats error:', err);
     }

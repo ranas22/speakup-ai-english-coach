@@ -25,47 +25,17 @@ db.exec(schemaSql);
 
 const DEFAULT_USER_ID = 'default-user';
 
-function seedVerifiedCommunityMembers() {
-  const seeds = [
-    {
-      id: 'member-priya',
-      phone: '+910000000001',
-      name: 'Priya Sharma',
-      avatar_url: 'https://api.dicebear.com/9.x/initials/svg?seed=Priya%20Sharma&backgroundType=gradientLinear&fontWeight=700',
-      bio: 'Preparing for tech interviews & daily English fluency 🚀',
-      english_level: 'intermediate',
-      is_online: 1
-    },
-    {
-      id: 'member-rohan',
-      phone: '+910000000002',
-      name: 'Rohan Verma',
-      avatar_url: 'https://api.dicebear.com/9.x/initials/svg?seed=Rohan%20Verma&backgroundType=gradientLinear&fontWeight=700',
-      bio: 'Practicing 15 mins daily for confident office standups 💼',
-      english_level: 'beginner',
-      is_online: 1
-    },
-    {
-      id: 'member-ananya',
-      phone: '+910000000003',
-      name: 'Ananya Patel',
-      avatar_url: 'https://api.dicebear.com/9.x/initials/svg?seed=Ananya%20Patel&backgroundType=gradientLinear&fontWeight=700',
-      bio: 'IELTS Band 8 aspirant • Happy to practice speaking calls 🎧',
-      english_level: 'advanced',
-      is_online: 0
-    }
-  ];
+const DUMMY_MEMBER_IDS = ['member-priya', 'member-rohan', 'member-ananya'];
 
-  for (const s of seeds) {
-    const exists = db.prepare('SELECT id FROM Users WHERE id = ?').get(s.id);
-    if (!exists) {
-      db.prepare(`
-        INSERT INTO Users (id, phone_e164, is_verified, name, avatar_url, bio, english_level, is_online)
-        VALUES (?, ?, 1, ?, ?, ?, ?, ?)
-      `).run(s.id, s.phone, s.name, s.avatar_url, s.bio, s.english_level, s.is_online);
-      ensureNotificationPrefs(s.id);
-    }
+function removeDummyMembers() {
+  db.exec('PRAGMA foreign_keys = OFF;');
+  for (const id of DUMMY_MEMBER_IDS) {
+    db.prepare('DELETE FROM ChatMessages WHERE sender_id = ?').run(id);
+    db.prepare('DELETE FROM ChatThreads WHERE user_a_id = ? OR user_b_id = ?').run(id, id);
+    db.prepare('DELETE FROM NotificationPreferences WHERE user_id = ?').run(id);
+    db.prepare('DELETE FROM Users WHERE id = ?').run(id);
   }
+  db.exec('PRAGMA foreign_keys = ON;');
 }
 
 function ensureNotificationPrefs(userId) {
@@ -78,7 +48,7 @@ function ensureNotificationPrefs(userId) {
   }
 }
 
-seedVerifiedCommunityMembers();
+removeDummyMembers();
 
 function seedPracticeModules() {
   for (const mod of MODULES_SEED) {
@@ -344,31 +314,41 @@ const repo = {
 
   listRecentThreads(userId) {
     const threads = db.prepare(`
-      SELECT * FROM ChatThreads
-      WHERE (user_a_id = ? OR user_b_id = ?) AND last_message_preview IS NOT NULL
-      ORDER BY last_message_at DESC
+      SELECT t.* FROM ChatThreads t
+      WHERE (t.user_a_id = ? OR t.user_b_id = ?)
+        AND (t.last_message_preview IS NOT NULL OR EXISTS (SELECT 1 FROM ChatMessages m WHERE m.thread_id = t.id))
+      ORDER BY t.last_message_at DESC
       LIMIT 50
     `).all(userId, userId);
 
-    return threads.map(t => {
-      const peerId = t.user_a_id === userId ? t.user_b_id : t.user_a_id;
-      const peer = sanitizePublicUser(this.getUser(peerId));
-      const unreadRow = db.prepare(`
-        SELECT COUNT(*) as cnt FROM ChatMessages
-        WHERE thread_id = ? AND sender_id != ? AND status != 'read' AND deleted_for_everyone = 0
-      `).get(t.id, userId);
-      const isMuted = t.user_a_id === userId ? Boolean(t.muted_by_a) : Boolean(t.muted_by_b);
+    return threads
+      .map(t => {
+        const peerId = t.user_a_id === userId ? t.user_b_id : t.user_a_id;
+        const peerUser = this.getUser(peerId);
+        if (!peerUser) return null;
+        const peer = sanitizePublicUser(peerUser);
+        const unreadRow = db.prepare(`
+          SELECT COUNT(*) as cnt FROM ChatMessages
+          WHERE thread_id = ? AND sender_id != ? AND status != 'read' AND deleted_for_everyone = 0
+        `).get(t.id, userId);
+        let preview = t.last_message_preview;
+        if (!preview) {
+          const lastMsg = db.prepare('SELECT content, message_type FROM ChatMessages WHERE thread_id = ? ORDER BY created_at DESC LIMIT 1').get(t.id);
+          preview = lastMsg ? (lastMsg.message_type === 'image' ? '📷 Photo' : lastMsg.content) : 'Tap to chat';
+        }
+        const isMuted = t.user_a_id === userId ? Boolean(t.muted_by_a) : Boolean(t.muted_by_b);
 
-      return {
-        id: t.id,
-        peer,
-        lastMessagePreview: t.last_message_preview,
-        lastMessageAt: t.last_message_at,
-        unreadCount: unreadRow ? unreadRow.cnt : 0,
-        isMuted,
-        isBlocked: this.isBlocked(userId, peerId)
-      };
-    });
+        return {
+          id: t.id,
+          peer,
+          lastMessagePreview: preview,
+          lastMessageAt: t.last_message_at,
+          unreadCount: unreadRow ? unreadRow.cnt : 0,
+          isMuted,
+          isBlocked: this.isBlocked(userId, peerId)
+        };
+      })
+      .filter(Boolean);
   },
 
   getTotalUnreadCount(userId) {
