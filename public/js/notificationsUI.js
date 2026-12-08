@@ -271,25 +271,25 @@ export function createNotificationsController({ showToast, speakText, onStatsUpd
         const reg = await navigator.serviceWorker.register('/sw.js');
         await navigator.serviceWorker.ready;
         const { publicKey } = await api.getVapidKey();
-        const existing = await reg.pushManager.getSubscription();
-        if (existing) {
-          await api.subscribePush(existing.toJSON()).catch(async () => {
-            // Re-subscribe if server VAPID key rotated
-            await existing.unsubscribe().catch(() => {});
-            const fresh = await reg.pushManager.subscribe({
-              userVisibleOnly: true,
-              applicationServerKey: urlBase64ToUint8Array(publicKey)
-            });
-            await api.subscribePush(fresh.toJSON());
-          });
-        } else {
-          const fresh = await reg.pushManager.subscribe({
+        const savedPk = localStorage.getItem('speakup_vapid_pk_v1');
+        let sub = await reg.pushManager.getSubscription();
+
+        // If VAPID key changed (e.g. after moving to permanent Firebase VAPID keys), force fresh subscription!
+        if (sub && savedPk !== publicKey) {
+          await sub.unsubscribe().catch(() => {});
+          sub = null;
+        }
+        if (!sub) {
+          sub = await reg.pushManager.subscribe({
             userVisibleOnly: true,
             applicationServerKey: urlBase64ToUint8Array(publicKey)
           });
-          await api.subscribePush(fresh.toJSON());
         }
-      } catch {}
+        await api.subscribePush(sub.toJSON());
+        localStorage.setItem('speakup_vapid_pk_v1', publicKey);
+      } catch (err) {
+        console.warn('autoSyncPush error:', err);
+      }
     } else if (Notification.permission === 'default') {
       chatBanner?.classList.remove('hidden');
     }
