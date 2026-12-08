@@ -5,7 +5,6 @@ import { VoiceAudioEngine } from './audioEngine.js';
 import { createNotificationsController } from './notificationsUI.js';
 import { createChatController } from './chatUI.js';
 import { createLessonsController } from './lessonsUI.js';
-import { createBeginnerController } from './beginnerUI.js';
 
 const $ = id => document.getElementById(id);
 
@@ -38,7 +37,6 @@ let audioEngine = null;
 let notifController = null;
 let chatController = null;
 let lessonsController = null;
-let beginnerController = null;
 let deferredInstallPrompt = null;
 
 // Register Service Worker & handle 1-tap PWA Install Prompt
@@ -135,7 +133,7 @@ function switchView(viewName, { fromPopState = false } = {}) {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   $(`view-${viewName}`).classList.add('active');
 
-  const isFullscreen = viewName === 'call' || viewName === 'chat-thread' || viewName === 'lesson-player' || viewName === 'lessons-hub' || viewName === 'beginner-hub';
+  const isFullscreen = viewName === 'call' || viewName === 'chat-thread' || viewName === 'lesson-player' || viewName === 'lessons-hub';
   $('bottomNav').classList.toggle('hidden', isFullscreen);
   document.querySelector('.topbar').classList.toggle('hidden', isFullscreen);
 
@@ -371,7 +369,6 @@ async function unlockAuthenticatedApp() {
   checkApiKeyBanner();
   chatController.connectSocket();
   await loadDashboard();
-  await beginnerController.loadBeginnerCard();
   await lessonsController.loadModulesList();
   await chatController.loadRecentChats();
   await notifController.autoSyncPushIfGranted();
@@ -893,20 +890,10 @@ async function bootstrap() {
     onProgressUpdated: loadDashboard
   });
 
-  beginnerController = createBeginnerController({
-    showToast,
-    switchView,
-    onProgressUpdated: loadDashboard,
-    onJumpToLessons: () => {
-      lessonsController.openLessonsHub();
-    }
-  });
-
   bindEvents();
   notifController.bindEvents();
   chatController.bindEvents();
   lessonsController.bindEvents();
-  beginnerController.bindEvents();
 
   try {
     const h = await api.health();
