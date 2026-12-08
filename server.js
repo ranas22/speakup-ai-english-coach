@@ -4,7 +4,7 @@ const express = require('express');
 const path = require('path');
 const { Server } = require('socket.io');
 
-const { hasServerApiKey } = require('./src/services/openaiClient');
+const { hasServerApiKey, hasGroqApiKey } = require('./src/services/openaiClient');
 const { startHourlyScheduler } = require('./src/services/notificationService');
 const { attachSocketServer } = require('./src/services/socketService');
 const { db, restoreFromCloud, backupToCloudNow } = require('./src/db/database');
@@ -37,9 +37,12 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 // Health & Config status
 app.get('/api/health', (req, res) => {
+  const groqActive = hasGroqApiKey();
   res.json({
     ok: true,
     hasServerKey: hasServerApiKey(),
+    aiProvider: groqActive ? 'Groq Free' : 'OpenAI',
+    ttsProvider: 'Edge Neural (Free)',
     timestamp: new Date().toISOString()
   });
 });

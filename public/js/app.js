@@ -921,6 +921,9 @@ async function bootstrap() {
   try {
     const h = await api.health();
     state.hasServerKey = Boolean(h.hasServerKey);
+    const engineLabel = h.aiProvider === 'Groq Free' ? '⚡ Groq Free + Edge TTS' : '🤖 OpenAI + Edge TTS';
+    if ($('aiEngineBadge')) $('aiEngineBadge').textContent = engineLabel;
+    if ($('callEnginePill')) $('callEnginePill').textContent = h.aiProvider === 'Groq Free' ? '⚡ Groq Free' : '🤖 OpenAI';
   } catch {}
 
   try {
