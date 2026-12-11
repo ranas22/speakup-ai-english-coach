@@ -193,7 +193,14 @@ router.get('/stats', (req, res) => {
 router.post('/next', async (req, res) => {
   try {
     const openai = getOpenAIClient(req);
-    const { topicId = 'adaptive', difficultyMode = 'auto', sessionAskedQuestions = [], customFollowUp = '' } = req.body || {};
+    const {
+      topicId = 'adaptive',
+      difficultyMode = 'auto',
+      questionStyle = 'auto', // auto | conceptual | code_snippet
+      sessionAskedQuestions = [],
+      customFollowUp = '',
+      customCodeSnippet = ''
+    } = req.body || {};
     const user = repo.getUser(req.user.id);
     const history = repo.getDotnetInterviewHistory(req.user.id, 120);
     const stats = repo.getDotnetInterviewStats(req.user.id);
@@ -219,6 +226,7 @@ router.post('/next', async (req, res) => {
           subtopic: `followup-${Date.now()}`,
           difficulty: 'senior',
           question: qText,
+          codeSnippet: String(customCodeSnippet || ''),
           hindiMeaning: 'Interviewer aapke pichle answer par cross-question puch raha hai.',
           interviewContext: 'Follow-up Cross-Question',
           hintKeywords: ['Be specific', 'Give real prod example', 'Explain trade-offs'],
@@ -255,12 +263,21 @@ router.post('/next', async (req, res) => {
     const avoidQuestionsText = pastQuestions.slice(0, 45).map((q, i) => `${i + 1}. ${q}`).join('\n');
     const avoidSubtopicsText = Array.from(pastSubtopics).slice(0, 60).join(', ');
 
+    const isCodeQuestion = questionStyle === 'code_snippet' || (questionStyle === 'auto' && Math.random() < 0.28);
+
     async function generateCandidate(attemptNum) {
+      const codeInstruction = isCodeQuestion
+        ? `QUESTION FORMAT: CODE SNIPPET / BUG-FINDING / OUTPUT QUESTION!
+Provide a clean, realistic 4–10 line C# / ASP.NET Core MVC / Middleware / DI / EF Core / LINQ / Async code snippet in "codeSnippet" (plain text with \\n newlines, NO markdown backticks).
+The snippet should have a real-world bug, performance issue (e.g., N+1, captive dependency, middleware order bug, async void, deferred execution trap, missing AsNoTracking, ModelState bug), OR tricky runtime behavior/output.
+Then ask a crisp spoken question like: "Look at this code snippet — what bug or issue do you see here, and how would you fix it?" or "What will happen when this ASP.NET Core code runs?"`
+        : `QUESTION FORMAT: SPOKEN CONCEPTUAL / SCENARIO INTERVIEW QUESTION. Set "codeSnippet" to "" (empty string).`;
+
       const completion = await openai.chat.completions.create({
         model: 'gpt-4o-mini',
         response_format: { type: 'json_object' },
         temperature: attemptNum === 1 ? 0.92 : 1.0,
-        max_tokens: 340,
+        max_tokens: isCodeQuestion ? 520 : 340,
         messages: [
           {
             role: 'system',
@@ -269,6 +286,7 @@ router.post('/next', async (req, res) => {
 Selected Domain: ${domain.name}
 Sub-areas to pick from (pick ONE fresh angle): ${domain.focus}
 Difficulty Level: ${difficulty.toUpperCase()} — ${difficultyRule}
+${codeInstruction}
 ${recentWeakNotes ? `Candidate's past weak areas in this domain (test a related/deeper angle WITHOUT repeating old questions): ${recentWeakNotes}` : ''}
 
 STRICT CONTENT RULES:
@@ -287,14 +305,17 @@ Return ONLY valid JSON:
 {
   "subtopic": "short-kebab-case-unique-concept-slug (e.g. mvc-action-filter-vs-middleware)",
   "question": "Crisp, natural spoken interview question for a .NET Core / MVC developer",
+  "codeSnippet": "4-10 line C#/.NET Core/MVC code snippet with \\n newlines if code question, otherwise empty string",
   "hindiMeaning": "Simple 1-line Hinglish explanation of what the interviewer is actually asking",
-  "interviewContext": "Short 2-4 word tag (e.g. MVC Lifecycle, .NET Core Pipeline, EF Core Query)",
+  "interviewContext": "Short 2-4 word tag (e.g. Code Bug Hunt, MVC Lifecycle, .NET Core Pipeline, EF Core Query)",
   "hintKeywords": ["3-4 technical keywords to jog candidate memory without giving away full answer"]
 }`
           },
           {
             role: 'user',
-            content: `Generate 1 brand-new, high-quality, non-repeating 4-year .NET interview question in "${domain.name}".`
+            content: isCodeQuestion
+              ? `Generate 1 brand-new, non-repeating ${difficulty.toUpperCase()} C# / .NET Core / MVC CODE SNIPPET bug-finding or output question in "${domain.name}".`
+              : `Generate 1 brand-new, high-quality, non-repeating ${difficulty.toUpperCase()} .NET interview question in "${domain.name}".`
           }
         ]
       });
@@ -330,8 +351,9 @@ Return ONLY valid JSON:
         subtopic: String(parsed.subtopic || `${domain.id}-${Date.now()}`).toLowerCase().slice(0, 80),
         difficulty,
         question: parsed.question,
+        codeSnippet: String(parsed.codeSnippet || '').replace(/^```[a-zA-Z]*\n?|```$/g, '').trim(),
         hindiMeaning: parsed.hindiMeaning || '',
-        interviewContext: parsed.interviewContext || '4-Yr .NET Interview',
+        interviewContext: parsed.interviewContext || (isCodeQuestion ? 'Code Bug Hunt' : '.NET Core & MVC'),
         hintKeywords: Array.isArray(parsed.hintKeywords) ? parsed.hintKeywords.slice(0, 4) : [],
         adaptiveReason
       },
@@ -349,10 +371,11 @@ router.post('/evaluate', upload.single('audio'), async (req, res) => {
   try {
     const openai = getOpenAIClient(req);
     const {
-      topic = 'C# Internals & Modern C#',
+      topic = 'ASP.NET Core MVC',
       subtopic = 'general',
-      difficulty = 'senior',
+      difficulty = 'intermediate',
       question = '',
+      codeSnippet = '',
       text = ''
     } = req.body || {};
 
@@ -388,13 +411,14 @@ Return ONLY valid JSON:
   "missingKeyPoints": ["2-4 concrete 4-year .NET points/edge-cases they missed or got wrong"],
   "englishCorrection": "How to phrase their answer more confidently and professionally in an interview (1-2 sentences)",
   "idealSeniorAnswer": "A crisp, natural 3-5 sentence spoken-style ideal answer that a strong 4-year .NET developer would say in an interview (no bullet symbols, ready for TTS playback)",
+  "fixedCode": "If a code snippet was given, provide the short corrected C#/.NET code snippet (plain text with \\n, no backticks); otherwise empty string",
   "hinglishCoachNote": "Short practical Hinglish explanation of the core concept + 1 interview tip so they never forget it",
   "followUpQuestion": "1 sharp, realistic .NET Core / MVC cross-question an interviewer would ask next based on their answer (NEVER ask unit testing or mocking questions)"
 }`
         },
         {
           role: 'user',
-          content: `Domain: ${topic} (${difficulty} level)\nInterview Question: "${question}"\nCandidate's Spoken Answer: "${userAnswer}"`
+          content: `Domain: ${topic} (${difficulty} level)\nInterview Question: "${question}"${codeSnippet ? `\nCode Snippet Shown:\n${codeSnippet}` : ''}\nCandidate's Spoken Answer: "${userAnswer}"`
         }
       ]
     });
@@ -409,7 +433,7 @@ Return ONLY valid JSON:
     const whatYouGotRight = Array.isArray(evalData.whatYouGotRight) ? evalData.whatYouGotRight.slice(0, 3) : [];
 
     // Persist into self-learning memory (SQLite + Firebase Cloud Sync)
-    repo.recordDotnetInterviewAttempt(req.user.id, {
+    const attemptId = repo.recordDotnetInterviewAttempt(req.user.id, {
       topic,
       subtopic,
       difficulty,
@@ -420,7 +444,8 @@ Return ONLY valid JSON:
       overallScore,
       verdict,
       missingConcepts: missingKeyPoints,
-      idealAnswer: idealSeniorAnswer
+      idealAnswer: idealSeniorAnswer,
+      codeSnippet: String(codeSnippet || '')
     });
 
     // Generate Free Edge Neural TTS audio for the Ideal Senior Answer
@@ -441,6 +466,7 @@ Return ONLY valid JSON:
 
     res.json({
       ok: true,
+      attemptId,
       userAnswer,
       evaluation: {
         technicalScore: techScore,
@@ -451,6 +477,7 @@ Return ONLY valid JSON:
         missingKeyPoints,
         englishCorrection: evalData.englishCorrection || '',
         idealSeniorAnswer,
+        fixedCode: String(evalData.fixedCode || '').replace(/^```[a-zA-Z]*\n?|```$/g, '').trim(),
         hinglishCoachNote: evalData.hinglishCoachNote || '',
         followUpQuestion: evalData.followUpQuestion || ''
       },
@@ -463,7 +490,102 @@ Return ONLY valid JSON:
   }
 });
 
-// 4. Optional Reset Memory (if user wants to start fresh)
+// 4. Saved Q&A Revision Bank (All / Weak / Bookmarked)
+router.get('/history', (req, res) => {
+  try {
+    const filter = ['all', 'weak', 'bookmarked'].includes(req.query.filter) ? req.query.filter : 'all';
+    const items = repo.getDotnetRevisionBank(req.user.id, filter, 80);
+    res.json({ ok: true, filter, items });
+  } catch (err) {
+    console.error('GET /api/dotnet-interview/history error:', err);
+    res.status(500).json({ error: 'Could not load revision bank.' });
+  }
+});
+
+// 5. Toggle Bookmark on a Saved Q&A
+router.post('/bookmark/:id', (req, res) => {
+  try {
+    const result = repo.toggleDotnetInterviewBookmark(req.user.id, req.params.id);
+    if (!result) return res.status(404).json({ error: 'Question not found in history.' });
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(500).json({ error: 'Could not update bookmark.' });
+  }
+});
+
+// 6. Generate Full 10-Q Mock Interview Final Selection Report Card
+router.post('/mock-summary', async (req, res) => {
+  try {
+    const openai = getOpenAIClient(req);
+    const { rounds = [] } = req.body || {};
+    if (!Array.isArray(rounds) || rounds.length === 0) {
+      return res.status(400).json({ error: 'No mock interview answers to summarize.' });
+    }
+
+    const total = rounds.length;
+    const avgTech = Math.round(rounds.reduce((s, r) => s + (Number(r.technicalScore) || 0), 0) / total);
+    const avgComm = Math.round(rounds.reduce((s, r) => s + (Number(r.communicationScore) || 0), 0) / total);
+    const avgOverall = Math.round(rounds.reduce((s, r) => s + (Number(r.overallScore) || 0), 0) / total);
+
+    const compactRounds = rounds.map((r, i) =>
+      `Q${i + 1} [${r.topic} - ${r.difficulty}]: Tech ${r.technicalScore}%, Eng ${r.communicationScore}%, Verdict: ${r.verdict}. Missed: ${(r.missingKeyPoints || []).slice(0, 2).join('; ')}`
+    ).join('\n');
+
+    const completion = await openai.chat.completions.create({
+      model: 'gpt-4o-mini',
+      response_format: { type: 'json_object' },
+      temperature: 0.35,
+      max_tokens: 450,
+      messages: [
+        {
+          role: 'system',
+          content: `You are a Senior .NET Hiring Panel writing a crisp, motivating Final Selection Report Card for a 4-Year .NET Core & MVC Developer who just completed a mock interview.
+Return ONLY valid JSON:
+{
+  "hiringDecision": "SELECTED (Strong Hire)" | "SELECTED (Hire)" | "ON HOLD (Borderline)" | "NEEDS MORE PREP",
+  "panelVerdict": "2-sentence professional hiring panel summary",
+  "topStrengths": ["2-3 clear strengths shown in this mock interview"],
+  "priorityTopicsToRevise": ["2-4 specific .NET Core / MVC topics to revise before real interview"],
+  "hinglishActionPlan": "Crisp 2-3 sentence Hinglish coaching advice on what to focus on next to crack a 4-yr .NET Core & MVC interview"
+}`
+        },
+        {
+          role: 'user',
+          content: `Completed ${total} questions. Avg Tech: ${avgTech}%, Avg English: ${avgComm}%, Overall: ${avgOverall}%.\n\nRound breakdown:\n${compactRounds}`
+        }
+      ]
+    });
+
+    const parsed = JSON.parse(completion.choices[0]?.message?.content || '{}');
+    const fallbackDecision = avgOverall >= 82
+      ? 'SELECTED (Strong Hire)'
+      : avgOverall >= 70
+        ? 'SELECTED (Hire)'
+        : avgOverall >= 55
+          ? 'ON HOLD (Borderline)'
+          : 'NEEDS MORE PREP';
+
+    res.json({
+      ok: true,
+      report: {
+        totalQuestions: total,
+        avgTech,
+        avgComm,
+        avgOverall,
+        hiringDecision: parsed.hiringDecision || fallbackDecision,
+        panelVerdict: parsed.panelVerdict || 'Good effort! Review the highlighted weak areas to strengthen your 4-year .NET Core & MVC interview readiness.',
+        topStrengths: Array.isArray(parsed.topStrengths) ? parsed.topStrengths.slice(0, 3) : [],
+        priorityTopicsToRevise: Array.isArray(parsed.priorityTopicsToRevise) ? parsed.priorityTopicsToRevise.slice(0, 4) : [],
+        hinglishActionPlan: parsed.hinglishActionPlan || ''
+      }
+    });
+  } catch (err) {
+    console.error('POST /api/dotnet-interview/mock-summary error:', err);
+    res.status(500).json({ error: 'Could not generate mock interview report.' });
+  }
+});
+
+// 7. Optional Reset Memory (if user wants to start fresh)
 router.post('/reset', (req, res) => {
   try {
     repo.clearDotnetInterviewHistory(req.user.id);

@@ -23,9 +23,15 @@ const db = new DatabaseSync(DB_PATH);
 const schemaSql = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
 db.exec(schemaSql);
 
-// Safe column migration for native Android FCM token
+// Safe column migrations
 try {
   db.exec('ALTER TABLE Users ADD COLUMN fcm_token TEXT;');
+} catch {}
+try {
+  db.exec("ALTER TABLE DotnetInterviewHistory ADD COLUMN code_snippet TEXT DEFAULT '';");
+} catch {}
+try {
+  db.exec('ALTER TABLE DotnetInterviewHistory ADD COLUMN is_bookmarked INTEGER NOT NULL DEFAULT 0;');
 } catch {}
 
 const DEFAULT_USER_ID = 'default-user';
@@ -1006,21 +1012,22 @@ const repo = {
     overallScore = 0,
     verdict = 'Borderline',
     missingConcepts = [],
-    idealAnswer = ''
+    idealAnswer = '',
+    codeSnippet = ''
   }) {
     const id = crypto.randomUUID();
     db.prepare(`
       INSERT INTO DotnetInterviewHistory (
         id, user_id, topic, subtopic, difficulty, question, user_answer,
-        tech_score, comm_score, overall_score, verdict, missing_concepts_json, ideal_answer
+        tech_score, comm_score, overall_score, verdict, missing_concepts_json, ideal_answer, code_snippet, is_bookmarked
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
     `).run(
       id,
       userId,
-      String(topic || 'C# & .NET'),
+      String(topic || 'ASP.NET Core MVC'),
       String(subtopic || 'general').toLowerCase().slice(0, 100),
-      String(difficulty || 'senior'),
+      String(difficulty || 'intermediate'),
       String(question || ''),
       String(userAnswer || ''),
       Math.min(100, Math.max(0, Math.round(Number(techScore) || 0))),
@@ -1028,7 +1035,8 @@ const repo = {
       Math.min(100, Math.max(0, Math.round(Number(overallScore) || 0))),
       String(verdict || 'Borderline'),
       JSON.stringify(Array.isArray(missingConcepts) ? missingConcepts : []),
-      String(idealAnswer || '')
+      String(idealAnswer || ''),
+      String(codeSnippet || '')
     );
     this.recordDailyActivity(userId, { speakingSeconds: 45, microPromptsCompleted: 1 });
     return id;
@@ -1037,12 +1045,49 @@ const repo = {
   getDotnetInterviewHistory(userId, limit = 120) {
     return db.prepare(`
       SELECT id, topic, subtopic, difficulty, question, user_answer,
-             tech_score, comm_score, overall_score, verdict, missing_concepts_json, ideal_answer, created_at
+             tech_score, comm_score, overall_score, verdict, missing_concepts_json,
+             ideal_answer, code_snippet, is_bookmarked, created_at
       FROM DotnetInterviewHistory
       WHERE user_id = ?
       ORDER BY created_at DESC
       LIMIT ?
     `).all(userId, limit);
+  },
+
+  toggleDotnetInterviewBookmark(userId, attemptId) {
+    const row = db.prepare('SELECT id, is_bookmarked FROM DotnetInterviewHistory WHERE id = ? AND user_id = ?').get(attemptId, userId);
+    if (!row) return null;
+    const nextVal = row.is_bookmarked ? 0 : 1;
+    db.prepare('UPDATE DotnetInterviewHistory SET is_bookmarked = ? WHERE id = ? AND user_id = ?').run(nextVal, attemptId, userId);
+    return { id: attemptId, isBookmarked: Boolean(nextVal) };
+  },
+
+  getDotnetRevisionBank(userId, filter = 'all', limit = 80) {
+    const rows = this.getDotnetInterviewHistory(userId, limit);
+    const mapped = rows.map(r => {
+      let missingConcepts = [];
+      try { missingConcepts = JSON.parse(r.missing_concepts_json || '[]'); } catch {}
+      return {
+        id: r.id,
+        topic: r.topic,
+        subtopic: r.subtopic,
+        difficulty: r.difficulty,
+        question: r.question,
+        codeSnippet: r.code_snippet || '',
+        userAnswer: r.user_answer || '',
+        techScore: Number(r.tech_score) || 0,
+        commScore: Number(r.comm_score) || 0,
+        overallScore: Number(r.overall_score) || 0,
+        verdict: r.verdict || '',
+        missingConcepts,
+        idealAnswer: r.ideal_answer || '',
+        isBookmarked: Boolean(r.is_bookmarked),
+        createdAt: r.created_at
+      };
+    });
+    if (filter === 'weak') return mapped.filter(r => r.techScore < 75 || r.overallScore < 75);
+    if (filter === 'bookmarked') return mapped.filter(r => r.isBookmarked);
+    return mapped;
   },
 
   getDotnetInterviewStats(userId) {
@@ -1097,7 +1142,7 @@ const WRITE_METHODS = new Set([
   'createSession', 'completeSession', 'addTranscript', 'updateTranscriptCorrection',
   'logMistake', 'markMistakeMastered', 'addVocabulary', 'recordDailyActivity',
   'saveLessonStageProgress', 'completeLessonProgress', 'recordBeginnerProgress',
-  'recordDotnetInterviewAttempt', 'clearDotnetInterviewHistory'
+  'recordDotnetInterviewAttempt', 'toggleDotnetInterviewBookmark', 'clearDotnetInterviewHistory'
 ]);
 
 const syncedRepo = new Proxy(repo, {

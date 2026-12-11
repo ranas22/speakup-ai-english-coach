@@ -359,6 +359,8 @@ CREATE TABLE IF NOT EXISTS DotnetInterviewHistory (
   verdict TEXT,
   missing_concepts_json TEXT,
   ideal_answer TEXT,
+  code_snippet TEXT DEFAULT '',
+  is_bookmarked INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   FOREIGN KEY (user_id) REFERENCES Users(id) ON DELETE CASCADE
 );

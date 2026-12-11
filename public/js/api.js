@@ -316,6 +316,19 @@ export const api = {
       headers: buildHeaders(false),
       body: formData
     }),
+  getDotnetRevisionBank: (filter = 'all') =>
+    request(`/api/dotnet-interview/history?filter=${encodeURIComponent(filter)}`, { headers: buildHeaders(false) }),
+  toggleDotnetBookmark: attemptId =>
+    request(`/api/dotnet-interview/bookmark/${encodeURIComponent(attemptId)}`, {
+      method: 'POST',
+      headers: buildHeaders(true)
+    }),
+  getDotnetMockSummary: rounds =>
+    request('/api/dotnet-interview/mock-summary', {
+      method: 'POST',
+      headers: buildHeaders(true),
+      body: JSON.stringify({ rounds })
+    }),
   resetDotnetInterview: () =>
     request('/api/dotnet-interview/reset', {
       method: 'POST',

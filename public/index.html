@@ -676,53 +676,103 @@
       </header>
 
       <div class="scroll-content">
-        <!-- Difficulty Mode Selector (Random Basic->Adv or Fixed) -->
-        <div class="seg-control full-seg" id="dnLevelSeg">
-          <button class="seg active" data-dn-level="auto">⚡ Random</button>
-          <button class="seg" data-dn-level="basic">🟢 Basic</button>
-          <button class="seg" data-dn-level="intermediate">🟡 Mid</button>
-          <button class="seg" data-dn-level="advanced">🔴 Adv</button>
+        <!-- Main Mode Tabs: Interview vs Revision Bank -->
+        <div class="seg-control full-seg" id="dnMainTabSeg">
+          <button class="seg active" data-dn-tab="interview">🎙️ Interview</button>
+          <button class="seg" data-dn-tab="revision">📖 Revision Bank</button>
         </div>
 
-        <!-- Topic Focus Selector -->
-        <section class="panel" style="padding:10px 12px;">
-          <label class="field-label" style="margin-bottom:6px;display:block;">Interview Focus Mode</label>
-          <select id="dnTopicSelect" class="input-field">
-            <option value="adaptive">🧠 Adaptive Self-Learning (Mostly .NET Core &amp; MVC — Zero Repeat)</option>
-          </select>
-        </section>
+        <!-- TAB A: LIVE INTERVIEW / 10-Q MOCK MODE -->
+        <div id="dnTabInterview" style="display:flex;flex-direction:column;gap:12px;">
+          <!-- 10-Q Full Mock Interview Launcher / Active Progress Bar -->
+          <section id="dnMockBanner" class="panel dn-mock-bar">
+            <div id="dnMockIdleRow" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <div>
+                <strong style="font-size:14px;">🎯 Full 10-Q Mock Interview</strong>
+                <div class="muted" style="font-size:12px;">Basic → Mid → Code Bug → Adv + Final Selection Report</div>
+              </div>
+              <button id="dnStartMockBtn" class="btn-primary" style="padding:8px 14px;font-size:13px;">Start 10-Q Mock →</button>
+            </div>
+            <div id="dnMockActiveRow" class="hidden">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+                <strong id="dnMockProgressLabel" style="font-size:13.5px;color:#5b21b6;">🎯 Mock Interview • Q 1 / 10</strong>
+                <button id="dnEndMockBtn" class="btn-xs" style="background:#ef4444;">Finish &amp; Report</button>
+              </div>
+              <div class="lp-progress-track" style="border-radius:999px;overflow:hidden;">
+                <div id="dnMockProgressFill" class="lp-progress-fill" style="width:10%;background:#7c3aed;"></div>
+              </div>
+            </div>
+          </section>
 
-        <!-- Self-Learning Skill Memory Bar -->
-        <section id="dnSkillSummary" class="panel dn-skill-bar"></section>
+          <!-- Final Mock Interview Report Card -->
+          <section id="dnMockReportCard" class="panel hidden"></section>
 
-        <!-- Interviewer Question Card -->
-        <section class="panel dn-q-card">
-          <div class="rec-top" style="margin-bottom:6px;">
-            <span id="dnTopicTag" class="rec-badge" style="background:#5b21b6;">🟣 4-YR SENIOR</span>
-            <span id="dnContextTag" class="xp-pill" style="background:#f3e8ff;color:#6d28d9;">Interview</span>
+          <!-- Difficulty & Question Style Controls (hidden during structured Mock Mode) -->
+          <div id="dnPracticeControls" style="display:flex;flex-direction:column;gap:8px;">
+            <div class="seg-control full-seg" id="dnLevelSeg">
+              <button class="seg active" data-dn-level="auto">⚡ Random</button>
+              <button class="seg" data-dn-level="basic">🟢 Basic</button>
+              <button class="seg" data-dn-level="intermediate">🟡 Mid</button>
+              <button class="seg" data-dn-level="advanced">🔴 Adv</button>
+            </div>
+
+            <div class="seg-control full-seg" id="dnStyleSeg">
+              <button class="seg active" data-dn-style="auto">🎲 Mix (Voice + Code)</button>
+              <button class="seg" data-dn-style="conceptual">💬 Concept</button>
+              <button class="seg" data-dn-style="code_snippet">📝 Code Bug/Output</button>
+            </div>
+
+            <section class="panel" style="padding:10px 12px;">
+              <label class="field-label" style="margin-bottom:6px;display:block;">Interview Focus Mode</label>
+              <select id="dnTopicSelect" class="input-field">
+                <option value="adaptive">🧠 Adaptive Self-Learning (Mostly .NET Core &amp; MVC — Zero Repeat)</option>
+              </select>
+            </section>
           </div>
-          <div id="dnQuestionText" class="dn-q-text">Loading 4-Year .NET Interview question...</div>
-          <div id="dnAdaptiveReason" class="dn-adaptive-note"></div>
 
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-            <button id="dnReplayQBtn" class="btn-outline" style="flex:1;">🔊 Listen Question</button>
-            <button id="dnShowHintBtn" class="btn-outline" style="flex:1;">💡 Hint / Hindi</button>
-            <button id="dnSkipBtn" class="btn-outline">⏭️ Next</button>
+          <!-- Self-Learning Skill Memory Bar -->
+          <section id="dnSkillSummary" class="panel dn-skill-bar"></section>
+
+          <!-- Interviewer Question Card -->
+          <section class="panel dn-q-card">
+            <div class="rec-top" style="margin-bottom:6px;">
+              <span id="dnTopicTag" class="rec-badge" style="background:#5b21b6;">🟣 .NET CORE &amp; MVC</span>
+              <span id="dnContextTag" class="xp-pill" style="background:#f3e8ff;color:#6d28d9;">Interview</span>
+            </div>
+            <div id="dnQuestionText" class="dn-q-text">Loading .NET Core &amp; MVC Interview question...</div>
+            <pre id="dnCodeBox" class="dn-code-box hidden"><code id="dnCodeContent"></code></pre>
+            <div id="dnAdaptiveReason" class="dn-adaptive-note"></div>
+
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+              <button id="dnReplayQBtn" class="btn-outline" style="flex:1;">🔊 Listen Question</button>
+              <button id="dnShowHintBtn" class="btn-outline" style="flex:1;">💡 Hint / Hindi</button>
+              <button id="dnSkipBtn" class="btn-outline">⏭️ Next</button>
+            </div>
+            <div id="dnHintBox" class="dn-feedback-block info hidden" style="margin-top:10px;"></div>
+          </section>
+
+          <!-- Speak or Type Answer Controls -->
+          <section class="panel" style="text-align:center;">
+            <button id="dnMicBtn" class="btn-primary full-w" style="height:54px;font-size:15px;">🎙️ Tap &amp; Speak Answer in English</button>
+            <div class="inline-text-bar" style="margin-top:10px;">
+              <input type="text" id="dnTypeInput" placeholder="Or type your .NET answer here..." autocomplete="off" />
+              <button id="dnTypeSendBtn" type="button" class="send-circle">➤</button>
+            </div>
+          </section>
+
+          <!-- Senior Interviewer Evaluation Card -->
+          <section id="dnResultCard" class="panel hidden"></section>
+        </div>
+
+        <!-- TAB B: SAVED Q&A REVISION BANK + BOOKMARKS -->
+        <div id="dnTabRevision" class="hidden" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="seg-control full-seg" id="dnRevFilterSeg">
+            <button class="seg active" data-rev-filter="all">📚 All Saved</button>
+            <button class="seg" data-rev-filter="weak">⚠️ Weak (&lt;75%)</button>
+            <button class="seg" data-rev-filter="bookmarked">⭐ Bookmarked</button>
           </div>
-          <div id="dnHintBox" class="dn-feedback-block info hidden" style="margin-top:10px;"></div>
-        </section>
-
-        <!-- Speak or Type Answer Controls -->
-        <section class="panel" style="text-align:center;">
-          <button id="dnMicBtn" class="btn-primary full-w" style="height:54px;font-size:15px;">🎙️ Tap &amp; Speak Answer in English</button>
-          <div class="inline-text-bar" style="margin-top:10px;">
-            <input type="text" id="dnTypeInput" placeholder="Or type your .NET answer here..." autocomplete="off" />
-            <button id="dnTypeSendBtn" type="button" class="send-circle">➤</button>
-          </div>
-        </section>
-
-        <!-- Senior Interviewer Evaluation Card -->
-        <section id="dnResultCard" class="panel hidden"></section>
+          <div id="dnRevisionList" style="display:flex;flex-direction:column;gap:10px;"></div>
+        </div>
       </div>
     </main>
 
