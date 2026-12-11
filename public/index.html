@@ -174,12 +174,12 @@
         <section class="section-block">
           <div class="dotnet-entry-card" id="openDotnetInterviewBtn">
             <div class="rec-top">
-              <span class="beg-pill" style="background:#5b21b6;">💻 .NET 4+ YRS INTERVIEW</span>
-              <span class="xp-pill" style="background:#f3e8ff;color:#6d28d9;">🧠 Self-Learning</span>
+              <span class="beg-pill" style="background:#5b21b6;">💻 .NET CORE &amp; MVC</span>
+              <span class="xp-pill" style="background:#f3e8ff;color:#6d28d9;">🧠 Basic → Adv</span>
             </div>
-            <h3>.NET Developer AI Mock Interview</h3>
-            <p>Zero-repeat 4-year .NET questions (C#, ASP.NET Core, EF Core, SQL, Async, Microservices) — bol kar answer do aur senior-level correction pao!</p>
-            <div class="sl-cta" style="color:#6d28d9;">Start .NET Voice Interview →</div>
+            <h3>.NET Core &amp; MVC AI Mock Interview</h3>
+            <p>Zero-repeat Basic to Advanced questions (.NET Core, MVC, Middleware, DI, Web API, EF Core, C#, SQL) — bol kar answer do aur correction pao!</p>
+            <div class="sl-cta" style="color:#6d28d9;">Start .NET Core &amp; MVC Interview →</div>
           </div>
         </section>
 
@@ -666,8 +666,8 @@
       <header class="lp-topbar">
         <button id="dnBackBtn" class="icon-circle" aria-label="Back">←</button>
         <div class="lp-title-wrap">
-          <div class="lp-title">💻 .NET Interview (4+ Yrs)</div>
-          <div class="lp-sub">Self-Learning • Zero-Repeat Voice AI</div>
+          <div class="lp-title">💻 .NET Core &amp; MVC Interview</div>
+          <div class="lp-sub">Basic → Advanced • Zero-Repeat Voice AI</div>
         </div>
         <div style="display:flex;gap:5px;">
           <span id="dnTotalBadge" class="xp-pill">🧠 0 Qs</span>
@@ -676,11 +676,19 @@
       </header>
 
       <div class="scroll-content">
+        <!-- Difficulty Mode Selector (Random Basic->Adv or Fixed) -->
+        <div class="seg-control full-seg" id="dnLevelSeg">
+          <button class="seg active" data-dn-level="auto">⚡ Random</button>
+          <button class="seg" data-dn-level="basic">🟢 Basic</button>
+          <button class="seg" data-dn-level="intermediate">🟡 Mid</button>
+          <button class="seg" data-dn-level="advanced">🔴 Adv</button>
+        </div>
+
         <!-- Topic Focus Selector -->
         <section class="panel" style="padding:10px 12px;">
           <label class="field-label" style="margin-bottom:6px;display:block;">Interview Focus Mode</label>
           <select id="dnTopicSelect" class="input-field">
-            <option value="adaptive">🧠 Adaptive Self-Learning (All 12 .NET Domains — Zero Repeat)</option>
+            <option value="adaptive">🧠 Adaptive Self-Learning (Mostly .NET Core &amp; MVC — Zero Repeat)</option>
           </select>
         </section>
 

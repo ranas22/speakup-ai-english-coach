@@ -21,6 +21,7 @@ function getSupportedMimeType() {
 
 export function createDotnetInterviewController({ showToast, speakText, switchView, onProgressUpdated }) {
   let selectedTopicId = 'adaptive';
+  let difficultyMode = 'auto'; // auto (random basic->adv) | basic | intermediate | advanced
   let currentQuestion = null;
   let currentQuestionAudio = null;
   let lastIdealAudio = null;
@@ -99,6 +100,7 @@ export function createDotnetInterviewController({ showToast, speakText, switchVi
     try {
       const res = await api.getNextDotnetQuestion({
         topicId: selectedTopicId,
+        difficultyMode,
         sessionAskedQuestions,
         customFollowUp,
         followUpTopic
@@ -113,11 +115,11 @@ export function createDotnetInterviewController({ showToast, speakText, switchVi
         if (sessionAskedQuestions.length > 40) sessionAskedQuestions.shift();
       }
 
-      const diffLabel = currentQuestion.difficulty === 'architect'
-        ? '🔴 SENIOR / LEAD'
-        : currentQuestion.difficulty === 'mid'
-          ? '🟡 CORE 4-YR'
-          : '🟣 4-YR SENIOR';
+      const diffLabel = currentQuestion.difficulty === 'advanced'
+        ? '🔴 ADVANCED'
+        : currentQuestion.difficulty === 'basic'
+          ? '🟢 BASIC'
+          : '🟡 INTERMEDIATE';
 
       $('dnTopicTag').textContent = `${diffLabel} • ${currentQuestion.topic}`;
       $('dnContextTag').textContent = currentQuestion.interviewContext || 'Interview';
@@ -334,6 +336,16 @@ export function createDotnetInterviewController({ showToast, speakText, switchVi
     $('dnTopicSelect')?.addEventListener('change', e => {
       selectedTopicId = e.target.value || 'adaptive';
       loadNextQuestion();
+    });
+
+    document.querySelectorAll('#dnLevelSeg .seg').forEach(btn => {
+      btn.addEventListener('click', () => {
+        difficultyMode = btn.dataset.dnLevel || 'auto';
+        document.querySelectorAll('#dnLevelSeg .seg').forEach(b => {
+          b.classList.toggle('active', b.dataset.dnLevel === difficultyMode);
+        });
+        loadNextQuestion();
+      });
     });
 
     $('dnReplayQBtn')?.addEventListener('click', () => {

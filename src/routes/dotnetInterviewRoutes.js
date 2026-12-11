@@ -13,67 +13,61 @@ const upload = multer({
   limits: { fileSize: 15 * 1024 * 1024 }
 });
 
-// 12 Real-World 4-Year .NET Developer Interview Domains
+// 9 Focused .NET Core & MVC Interview Domains (NO testing questions — heavily weighted toward .NET Core & MVC)
 const DOTNET_DOMAINS = [
   {
-    id: 'csharp',
-    name: 'C# Internals & Modern C#',
-    focus: 'records vs classes vs structs, ref struct & Span<T>/Memory<T>, boxing/unboxing, covariance/contravariance, delegates/Func/Action/events, expression trees vs delegates, pattern matching, yield return / deferred execution, string immutability & StringBuilder, C# 11/12/13 features (primary constructors, collection expressions, required members)'
+    id: 'mvc',
+    name: 'ASP.NET Core MVC',
+    weight: 3,
+    focus: 'MVC request lifecycle, Controllers & Action Results (IActionResult vs ActionResult<T>), Routing (Conventional vs Attribute routing, Route constraints), Model Binding ([FromBody], [FromQuery], [FromRoute], [FromForm]), Model Validation (Data Annotations, ModelState, FluentValidation), Action Filters vs Authorization/Resource/Exception/Result Filters, ViewData vs ViewBag vs TempData, Partial Views vs View Components, Tag Helpers, Areas, Anti-Forgery Token (CSRF protection), Session & Cookie state management, Layout & _ViewStart/_ViewImports'
   },
   {
-    id: 'clr_gc',
-    name: 'CLR, GC & Memory Management',
-    focus: 'GC Generations (Gen 0/1/2), Large Object Heap (LOH) & Pinned Object Heap (POH), IDisposable vs Finalizer & Dispose pattern, memory leaks in .NET (event handlers, static refs, unmanaged resources, HttpClient socket exhaustion), Workstation vs Server GC, ArrayPool<T>, WeakReference'
-  },
-  {
-    id: 'async',
-    name: 'Async, Await & Multithreading',
-    focus: 'ThreadPool starvation, Task vs ValueTask, async void pitfalls, ConfigureAwait(false), CancellationToken propagation, SemaphoreSlim vs lock vs Monitor vs Interlocked, Channel<T>, Parallel.ForEachAsync, Task.WhenAll vs Task.WaitAll, SynchronizationContext & deadlocks'
-  },
-  {
-    id: 'aspnet',
-    name: 'ASP.NET Core & Web API',
-    focus: 'Kestrel & request pipeline, Middleware vs Action Filters vs Exception Filters, IExceptionHandler (.NET 8), Minimal APIs vs Controllers, Model Binding & Validation, Rate Limiting, Output Caching vs Response Caching, BackgroundService/IHostedService, IHttpClientFactory, gRPC vs REST, SignalR scaling'
+    id: 'dotnet_core',
+    name: '.NET Core & Middleware Pipeline',
+    weight: 3,
+    focus: 'Program.cs & Minimal Hosting model, Kestrel vs IIS/Reverse Proxy, Middleware pipeline execution order (Use, Run, Map, MapWhen), writing Custom Middleware (IMiddleware vs Convention-based), Middleware vs Filters, Configuration system (appsettings.json, Environment Variables, User Secrets, IConfiguration), Options Pattern (IOptions vs IOptionsSnapshot vs IOptionsMonitor), Environments (Development/Staging/Production), Built-in ILogger, .NET Core vs .NET Framework, Cross-platform & Deployment models (FDD vs SCD)'
   },
   {
     id: 'di',
     name: 'Dependency Injection & Lifetimes',
-    focus: 'Transient vs Scoped vs Singleton, Captive Dependency bug (Scoped inside Singleton), IServiceScopeFactory, Keyed Services in .NET 8, Open Generics registration, Options Pattern (IOptions vs IOptionsSnapshot vs IOptionsMonitor), multiple implementations of same interface'
+    weight: 2,
+    focus: 'IoC & Dependency Injection in .NET Core, Transient vs Scoped vs Singleton lifetimes, Captive Dependency bug (Scoped inside Singleton), IServiceScopeFactory, Constructor vs Method ([FromServices]) injection, Keyed Services (.NET 8), Registering multiple implementations of same interface, TryAdd vs Add, Service Locator anti-pattern'
+  },
+  {
+    id: 'webapi',
+    name: 'ASP.NET Core Web API',
+    weight: 2,
+    focus: 'RESTful API design & HTTP status codes, [ApiController] behavior, Content Negotiation & JSON serialization (System.Text.Json), Minimal APIs vs Controller-based APIs, Global Exception Handling (Middleware & IExceptionHandler in .NET 8), Response Caching vs Output Caching, Rate Limiting, CORS configuration, IHttpClientFactory & socket exhaustion, API Versioning, BackgroundService & IHostedService, Swagger/OpenAPI'
   },
   {
     id: 'efcore',
     name: 'EF Core & Data Access',
-    focus: 'IQueryable vs IEnumerable, N+1 query problem, Eager vs Explicit vs Lazy loading, AsNoTracking & AsNoTrackingWithIdentityResolution, Split Queries vs Single Queries, Change Tracker internals, Optimistic Concurrency (RowVersion/ConcurrencyToken), EF Core Interceptors, Compiled Queries, Dapper vs EF Core trade-offs, zero-downtime migrations'
+    weight: 2,
+    focus: 'Code-First vs Database-First, DbContext lifetime & pooling, IQueryable vs IEnumerable, Eager (Include) vs Explicit vs Lazy Loading, N+1 query problem, AsNoTracking & AsNoTrackingWithIdentityResolution, Split Queries vs Single Queries, Change Tracker & Entity States, Optimistic Concurrency (ConcurrencyToken/RowVersion), Migrations best practices, Raw SQL & FromSqlInterpolated, EF Core Interceptors, Global Query Filters, Dapper vs EF Core'
+  },
+  {
+    id: 'csharp',
+    name: 'C# (Basic to Advanced)',
+    weight: 1,
+    focus: 'Value types vs Reference types, Stack vs Heap, Boxing & Unboxing, ref vs out vs in, abstract class vs interface, sealed/static/readonly/const, String vs StringBuilder, Delegates, Events, Func/Action/Predicate, LINQ deferred vs immediate execution, First/FirstOrDefault/Single/SingleOrDefault, Generics, Records vs Classes vs Structs, Extension Methods, Pattern Matching, IDisposable & GC Generations (Gen 0/1/2, LOH)'
+  },
+  {
+    id: 'async',
+    name: 'Async, Await & Threading',
+    weight: 1,
+    focus: 'How async/await works under the hood, Task vs ValueTask, async void pitfalls, Task.WhenAll vs Task.WaitAll, CancellationToken propagation in ASP.NET Core, ConfigureAwait(false), ThreadPool starvation, lock vs SemaphoreSlim vs Interlocked, deadlocks in .NET'
   },
   {
     id: 'sql',
     name: 'SQL Server & Query Optimization',
-    focus: 'Clustered vs Non-Clustered Index, Covering Index (INCLUDE), Execution Plan reading (Index Seek vs Scan, Key Lookup), Parameter Sniffing, Transaction Isolation Levels (Read Committed, Snapshot, Serializable), Deadlock detection & prevention, CTE vs Temp Table vs Table Variable, Pagination (Keyset vs OFFSET/FETCH)'
+    weight: 1,
+    focus: 'Clustered vs Non-Clustered Index, Covering Index, Inner/Left/Right/Cross Joins, Stored Procedures vs Views vs Functions, Execution Plans (Index Seek vs Scan), Normalization, Transactions & Isolation Levels, Deadlocks, CTE vs Temp Table vs Table Variable, Pagination (OFFSET/FETCH vs Keyset)'
   },
   {
-    id: 'architecture',
-    name: 'SOLID, Design Patterns & Clean Architecture',
-    focus: 'SOLID principles with real .NET examples, Repository + Unit of Work pros/cons with EF Core, CQRS & MediatR pipeline behaviors, Strategy, Decorator, Factory, Builder, Clean Architecture vs Vertical Slice Architecture, Domain Events, Result Pattern vs throwing exceptions for flow control'
-  },
-  {
-    id: 'microservices',
-    name: 'Microservices, Messaging & Resilience',
-    focus: 'Transactional Outbox Pattern, Saga (Choreography vs Orchestration), Idempotent APIs & Consumers, RabbitMQ / Azure Service Bus / Kafka in .NET, MassTransit, Polly resilience (Retry, Circuit Breaker, Timeout, Bulkhead), Distributed Caching with Redis (Cache-Aside, Stampede prevention), API Gateway (YARP/Ocelot)'
-  },
-  {
-    id: 'security',
-    name: 'Security, Auth & API Hardening',
-    focus: 'JWT internals & validation, Access Token + Refresh Token Rotation, OAuth 2.0 & OIDC flows, Role-based vs Policy-based vs Resource-based Authorization, CORS misconfigurations, SQL Injection/XSS/CSRF prevention, ASP.NET Core Data Protection API, Secret management (User Secrets, Azure Key Vault)'
-  },
-  {
-    id: 'testing',
-    name: 'Testing, Observability & Debugging',
-    focus: 'xUnit/NUnit, Mocking (Moq/NSubstitute) vs Fakes, Integration testing with WebApplicationFactory & Testcontainers, Structured Logging (Serilog), OpenTelemetry (Traces, Metrics, Logs), Health Checks (Liveness vs Readiness), Debugging high CPU/memory in prod with dotnet-counters & dotnet-dump'
-  },
-  {
-    id: 'cloud',
-    name: 'Azure, Docker & CI/CD for .NET',
-    focus: 'Multi-stage Dockerfiles for .NET 8 (chiseled/Alpine images), Azure App Service vs Container Apps vs AKS, Azure Functions (Isolated worker model), Managed Identity vs Connection Strings, Blue-Green & Canary deployments, Zero-downtime DB & API rollouts, Configuration & Feature Flags'
+    id: 'security_arch',
+    name: 'Auth, Security & Clean Architecture',
+    weight: 1,
+    focus: 'JWT Authentication & Refresh Tokens, Cookie Authentication in ASP.NET Core MVC, ASP.NET Core Identity, Role-based vs Claims-based vs Policy-based Authorization, Preventing SQL Injection/XSS/CSRF, SOLID principles in .NET Core, Repository & Unit of Work with EF Core, Clean Architecture & CQRS/MediatR'
   }
 ];
 
@@ -108,8 +102,24 @@ function isTooSimilarToPast(candidateQuestion, candidateSubtopic, pastQuestions,
   return false;
 }
 
-function pickAdaptiveDomainAndDifficulty(history, stats, requestedTopicId) {
-  // 1. Pick domain
+function pickWeighted(domains) {
+  const totalWeight = domains.reduce((sum, d) => sum + (d.weight || 1), 0);
+  let r = Math.random() * totalWeight;
+  for (const d of domains) {
+    r -= (d.weight || 1);
+    if (r <= 0) return d;
+  }
+  return domains[0];
+}
+
+const DIFFICULTY_RULES = {
+  basic: 'BASIC level (Core Fundamentals): Ask a clear, must-know foundational .NET Core / ASP.NET Core MVC interview question (e.g., Middleware basics, DI lifetimes, ViewBag vs ViewData vs TempData, Routing, Model Binding, IActionResult, appsettings.json, EF Core DbContext, Value vs Reference types) that every 4-year .NET developer must answer crisply.',
+  intermediate: 'INTERMEDIATE level (Practical 2–4 Yr): Ask a practical, real-project .NET Core / MVC / Web API / EF Core interview question involving pipeline order, Filters vs Middleware, Custom Middleware, N+1 queries, AsNoTracking, Options Pattern, Async/Await, JWT/Cookie Auth, or SQL indexing.',
+  advanced: 'ADVANCED level (4+ Yr Senior / Production): Ask a deep production scenario, internals, performance, or architecture question in .NET Core / MVC / EF Core / SQL (e.g., Captive Dependency bug, ThreadPool starvation, Split vs Single queries, Optimistic Concurrency, Custom Model Binder/Filter pipeline, Output Caching, High-throughput API bottlenecks).'
+};
+
+function pickAdaptiveDomainAndDifficulty(history, stats, requestedTopicId, requestedDifficulty = 'auto') {
+  // 1. Pick domain (heavily weighted toward .NET Core & ASP.NET Core MVC)
   let chosen = null;
   let adaptiveReason = '';
 
@@ -129,39 +139,38 @@ function pickAdaptiveDomainAndDifficulty(history, stats, requestedTopicId) {
     const unexplored = DOTNET_DOMAINS.filter(d => !countMap.has(d.name));
     const weakDomains = DOTNET_DOMAINS.filter(d => countMap.has(d.name) && (avgMap.get(d.name) || 0) < 72);
 
-    // Self-learning balance: 40% drill a brand-new angle on weak area, 60% explore least-covered domains
-    if (weakDomains.length > 0 && (unexplored.length === 0 || Math.random() < 0.42)) {
-      chosen = weakDomains[Math.floor(Math.random() * weakDomains.length)];
+    // Self-learning + weighted toward .NET Core & MVC
+    if (weakDomains.length > 0 && (unexplored.length === 0 || Math.random() < 0.38)) {
+      chosen = pickWeighted(weakDomains);
       adaptiveReason = `Self-Learning: Strengthening weak area (${chosen.name} — avg ${avgMap.get(chosen.name)}%)`;
-    } else if (unexplored.length > 0) {
-      chosen = unexplored[Math.floor(Math.random() * unexplored.length)];
-      adaptiveReason = `Self-Learning: Exploring new 4-Yr .NET domain (${chosen.name})`;
+    } else if (unexplored.length > 0 && Math.random() < 0.65) {
+      chosen = pickWeighted(unexplored);
+      adaptiveReason = `Self-Learning: Exploring ${chosen.name}`;
     } else {
-      // Pick among the 3 least-asked domains
-      const sorted = [...DOTNET_DOMAINS].sort((a, b) => (countMap.get(a.name) || 0) - (countMap.get(b.name) || 0));
-      const pool = sorted.slice(0, 3);
-      chosen = pool[Math.floor(Math.random() * pool.length)];
-      adaptiveReason = `Self-Learning: Fresh deep-dive in ${chosen.name}`;
+      // Weighted random favoring .NET Core, ASP.NET Core MVC, DI, Web API, EF Core
+      chosen = pickWeighted(DOTNET_DOMAINS);
+      adaptiveReason = `Self-Learning: Random ${chosen.name} question`;
     }
   }
 
-  // 2. Adaptive difficulty for 4-Year .NET Developer
-  const recent5 = history.slice(0, 5);
-  const recentAvg = recent5.length
-    ? Math.round(recent5.reduce((s, r) => s + (Number(r.tech_score) || 0), 0) / recent5.length)
-    : 75;
+  // 2. Basic -> Intermediate -> Advanced random mix (or user-selected level)
+  let difficulty = ['basic', 'intermediate', 'advanced'].includes(requestedDifficulty)
+    ? requestedDifficulty
+    : null;
 
-  let difficulty = 'senior';
-  let difficultyRule = '4-Year .NET Developer (Mid-Senior): Ask a practical, production-oriented real-world question (trade-offs, debugging, internals, or how you solved it in a real .NET 8/ASP.NET Core/EF Core/SQL system). Avoid textbook beginner definitions like "What is OOP?" or "What is C#?".';
-
-  if (recent5.length >= 3 && recentAvg >= 82) {
-    difficulty = 'architect';
-    difficultyRule = '4-5+ Year Senior / Lead .NET Level: Ask a challenging production scenario, performance bottleneck, concurrency bug, or system design trade-off question that tests deep .NET internals and real-world engineering judgment.';
-  } else if (recent5.length >= 2 && recentAvg < 62) {
-    difficulty = 'mid';
-    difficultyRule = '3-4 Year .NET Developer (Core Practical): Ask a clear, practical, interview-favorite question that tests solid working knowledge of .NET with a real coding/API use-case so the candidate builds strong fundamentals.';
+  if (!difficulty) {
+    const total = history.length;
+    const roll = Math.random();
+    if (total < 3) {
+      // Warm up with mostly Basic & Intermediate, occasional Advanced
+      difficulty = roll < 0.55 ? 'basic' : roll < 0.9 ? 'intermediate' : 'advanced';
+    } else {
+      // True Basic -> Intermediate -> Advanced random mix across all levels
+      difficulty = roll < 0.32 ? 'basic' : roll < 0.68 ? 'intermediate' : 'advanced';
+    }
   }
 
+  const difficultyRule = DIFFICULTY_RULES[difficulty] || DIFFICULTY_RULES.intermediate;
   return { domain: chosen, difficulty, difficultyRule, adaptiveReason };
 }
 
@@ -184,7 +193,7 @@ router.get('/stats', (req, res) => {
 router.post('/next', async (req, res) => {
   try {
     const openai = getOpenAIClient(req);
-    const { topicId = 'adaptive', sessionAskedQuestions = [], customFollowUp = '' } = req.body || {};
+    const { topicId = 'adaptive', difficultyMode = 'auto', sessionAskedQuestions = [], customFollowUp = '' } = req.body || {};
     const user = repo.getUser(req.user.id);
     const history = repo.getDotnetInterviewHistory(req.user.id, 120);
     const stats = repo.getDotnetInterviewStats(req.user.id);
@@ -220,7 +229,7 @@ router.post('/next', async (req, res) => {
       });
     }
 
-    const { domain, difficulty, difficultyRule, adaptiveReason } = pickAdaptiveDomainAndDifficulty(history, stats, topicId);
+    const { domain, difficulty, difficultyRule, adaptiveReason } = pickAdaptiveDomainAndDifficulty(history, stats, topicId, difficultyMode);
 
     const pastSubtopics = new Set(history.map(h => String(h.subtopic || '').toLowerCase().trim()).filter(Boolean));
     const pastQuestions = [
@@ -255,12 +264,16 @@ router.post('/next', async (req, res) => {
         messages: [
           {
             role: 'system',
-            content: `You are a Principal .NET Architect conducting a realistic technical interview for a 4-Year Experienced .NET Developer in India/Global product companies.
+            content: `You are a Senior .NET Core & ASP.NET Core MVC Technical Interviewer conducting a realistic spoken interview for a 4-Year Experienced .NET Developer.
 
 Selected Domain: ${domain.name}
 Sub-areas to pick from (pick ONE fresh angle): ${domain.focus}
 Difficulty Level: ${difficulty.toUpperCase()} — ${difficultyRule}
 ${recentWeakNotes ? `Candidate's past weak areas in this domain (test a related/deeper angle WITHOUT repeating old questions): ${recentWeakNotes}` : ''}
+
+STRICT CONTENT RULES:
+- DO NOT ask ANY testing-related questions (NO unit testing, xUnit, NUnit, MSTest, Moq, NSubstitute, mocking, TDD, integration testing, or Testcontainers).
+- Focus purely on .NET Core, ASP.NET Core MVC, Web API, DI, Middleware, EF Core, C#, SQL, Async, and Security/Architecture.
 
 STRICT ZERO-REPEAT RULE:
 NEVER repeat or paraphrase any of these already-asked subtopics: [${avoidSubtopicsText || 'none'}]
@@ -272,10 +285,10 @@ Keep the question crisp, natural, and spoken-interview style (1–3 sentences ma
 
 Return ONLY valid JSON:
 {
-  "subtopic": "short-kebab-case-unique-concept-slug (e.g. captive-dependency-scoped-in-singleton)",
-  "question": "Crisp, natural spoken interview question for a 4-year .NET dev",
+  "subtopic": "short-kebab-case-unique-concept-slug (e.g. mvc-action-filter-vs-middleware)",
+  "question": "Crisp, natural spoken interview question for a .NET Core / MVC developer",
   "hindiMeaning": "Simple 1-line Hinglish explanation of what the interviewer is actually asking",
-  "interviewContext": "Short 2-4 word tag (e.g. Production Scenario, Internals Deep-Dive, Architecture Trade-off)",
+  "interviewContext": "Short 2-4 word tag (e.g. MVC Lifecycle, .NET Core Pipeline, EF Core Query)",
   "hintKeywords": ["3-4 technical keywords to jog candidate memory without giving away full answer"]
 }`
           },
@@ -376,7 +389,7 @@ Return ONLY valid JSON:
   "englishCorrection": "How to phrase their answer more confidently and professionally in an interview (1-2 sentences)",
   "idealSeniorAnswer": "A crisp, natural 3-5 sentence spoken-style ideal answer that a strong 4-year .NET developer would say in an interview (no bullet symbols, ready for TTS playback)",
   "hinglishCoachNote": "Short practical Hinglish explanation of the core concept + 1 interview tip so they never forget it",
-  "followUpQuestion": "1 sharp, realistic cross-question an interviewer would ask next based on their answer"
+  "followUpQuestion": "1 sharp, realistic .NET Core / MVC cross-question an interviewer would ask next based on their answer (NEVER ask unit testing or mocking questions)"
 }`
         },
         {
