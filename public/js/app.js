@@ -1191,7 +1191,13 @@ async function bootstrap() {
       state.level = state.user.english_level || 'beginner';
       await unlockAuthenticatedApp();
       return;
-    } catch {}
+    } catch (err) {
+      if (err && err.status === 403) {
+        clearSavedLogin();
+        setAuthToken('');
+        showToast(err.message || 'Your number has been blocked by the admin.', 6000);
+      }
+    }
   }
 
   // Only show Login Gate for brand-new / explicitly signed-out users

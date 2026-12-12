@@ -31,6 +31,9 @@ try {
   db.exec('ALTER TABLE Users ADD COLUMN email TEXT;');
 } catch {}
 try {
+  db.exec('ALTER TABLE Users ADD COLUMN is_banned INTEGER NOT NULL DEFAULT 0;');
+} catch {}
+try {
   db.exec("ALTER TABLE DotnetInterviewHistory ADD COLUMN code_snippet TEXT DEFAULT '';");
 } catch {}
 try {
@@ -214,7 +217,23 @@ const repo = {
 
   getUserByToken(token) {
     if (!token) return null;
-    return db.prepare('SELECT * FROM Users WHERE auth_token = ? AND is_verified = 1').get(token);
+    return db.prepare('SELECT * FROM Users WHERE auth_token = ? AND is_verified = 1 AND COALESCE(is_banned, 0) = 0').get(token);
+  },
+
+  banUser(userId) {
+    db.prepare(`
+      UPDATE Users
+      SET is_banned = 1, auth_token = NULL, is_online = 0, updated_at = datetime('now')
+      WHERE id = ?
+    `).run(userId);
+  },
+
+  unbanUser(userId) {
+    db.prepare(`
+      UPDATE Users
+      SET is_banned = 0, updated_at = datetime('now')
+      WHERE id = ?
+    `).run(userId);
   },
 
   getUserByPhone(phoneE164) {
@@ -362,16 +381,17 @@ const repo = {
       SELECT * FROM Users
       WHERE is_verified = 1
         AND id != ?
-        AND (lower(name) LIKE ? OR lower(english_level) LIKE ? OR lower(bio) LIKE ?)
+        AND (lower(name) LIKE ? OR lower(english_level) LIKE ? OR lower(bio) LIKE ? OR lower(phone_e164) LIKE ?)
       ORDER BY is_online DESC, last_seen_at DESC
       LIMIT 100
-    `).all(excludeUserId, q, q, q);
+    `).all(excludeUserId, q, q, q, q);
 
-    // Owner sees ALL verified members; non-owners ONLY see the Owner (7369919326)
+    // Owner sees ALL verified members (with their phone number & block status); non-owners ONLY see the Owner (7369919326)
     const visibleRows = requesterIsOwner ? rows : rows.filter(u => isOwnerUser(u));
 
     return visibleRows.map(u => ({
       ...sanitizePublicUser(u),
+      ...(requesterIsOwner ? { phone_e164: u.phone_e164 || '', is_banned: Boolean(u.is_banned) } : {}),
       isBlocked: this.isBlocked(excludeUserId, u.id)
     }));
   },
@@ -409,7 +429,10 @@ const repo = {
         if (!peerUser) return null;
         // Non-owners only see threads with the Owner
         if (!requesterIsOwner && !isOwnerUser(peerUser)) return null;
-        const peer = sanitizePublicUser(peerUser);
+        const peer = {
+          ...sanitizePublicUser(peerUser),
+          ...(requesterIsOwner ? { phone_e164: peerUser.phone_e164 || '', is_banned: Boolean(peerUser.is_banned) } : {})
+        };
         const unreadRow = db.prepare(`
           SELECT COUNT(*) as cnt FROM ChatMessages
           WHERE thread_id = ? AND sender_id != ? AND status != 'read' AND deleted_for_everyone = 0
@@ -1214,7 +1237,7 @@ const repo = {
 const WRITE_METHODS = new Set([
   'createOrVerifyPhoneUser', 'createOrVerifyGoogleUser', 'updateUser', 'getOrCreateThread', 'toggleMuteThread',
   'addChatMessage', 'markThreadRead', 'markMessageDelivered', 'toggleMessageReaction',
-  'deleteMessage', 'blockUser', 'unblockUser', 'createCallLog', 'updateCallLog',
+  'deleteMessage', 'blockUser', 'unblockUser', 'banUser', 'unbanUser', 'createCallLog', 'updateCallLog',
   'updateNotificationPrefs', 'createNotificationLog', 'markNotificationCompleted',
   'createSession', 'completeSession', 'addTranscript', 'updateTranscriptCorrection',
   'logMistake', 'markMistakeMastered', 'addVocabulary', 'recordDailyActivity',

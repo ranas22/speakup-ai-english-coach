@@ -225,6 +225,19 @@ export function createChatController({ showToast, switchView, getCurrentUser }) 
       }
     });
 
+    socket.on('account:banned', ({ message } = {}) => {
+      try {
+        localStorage.removeItem('speakup_auth_token');
+        localStorage.removeItem('speakup_saved_login_v2');
+      } catch {}
+      socket?.disconnect();
+      $('appShell')?.classList.add('hidden');
+      $('authGate')?.classList.remove('hidden');
+      $('otpStepPhone')?.classList.remove('hidden');
+      $('otpStepProfile')?.classList.add('hidden');
+      showToast(message || 'Your account has been blocked by the admin.', 6000);
+    });
+
     socket.on('presence:update', ({ userId, isOnline, lastSeenAt }) => {
       if (activeThread && activeThread.peer.id === userId) {
         activeThread.peer.is_online = isOnline;
@@ -264,9 +277,10 @@ export function createChatController({ showToast, switchView, getCurrentUser }) 
         </div>
         <div class="wa-row-body">
           <div class="wa-row-top">
-            <strong>${escapeHtml(t.peer.name)} ${t.isMuted ? '🔕' : ''}</strong>
+            <strong>${escapeHtml(t.peer.name)} ${t.isMuted ? '🔕' : ''}${t.peer.is_banned || t.isBlocked ? ' 🚫' : ''}</strong>
             <span class="wa-time">${formatTime(t.lastMessageAt)}</span>
           </div>
+          ${t.peer.phone_e164 ? `<div style="font-size:11.5px;color:#4f46e5;font-weight:700;margin:1px 0 2px;">📞 ${escapeHtml(t.peer.phone_e164)}</div>` : ''}
           <div class="wa-row-sub">
             <span class="wa-preview">${escapeHtml(t.lastMessagePreview || '')}</span>
             ${t.unreadCount > 0 ? `<span class="wa-unread">${t.unreadCount}</span>` : ''}
@@ -314,9 +328,10 @@ export function createChatController({ showToast, switchView, getCurrentUser }) 
           </div>
           <div class="wa-row-body">
             <div class="wa-row-top">
-              <strong>${escapeHtml(m.name)}</strong>
+              <strong>${escapeHtml(m.name)} ${m.is_banned || m.isBlocked ? '<span style="color:#dc2626;font-size:11px;">🚫 Blocked</span>' : ''}</strong>
               <span class="level-badge">${escapeHtml(m.english_level)}</span>
             </div>
+            ${m.phone_e164 ? `<div style="font-size:12px;color:#4f46e5;font-weight:700;margin:2px 0;">📞 ${escapeHtml(m.phone_e164)}</div>` : ''}
             <div class="wa-row-sub">
               <span class="wa-preview">${escapeHtml(m.bio || 'Verified English Learner')}</span>
               <span class="wa-time">${m.is_online ? '🟢 Online' : formatLastSeen(m.last_seen_at)}</span>
@@ -340,7 +355,9 @@ export function createChatController({ showToast, switchView, getCurrentUser }) 
       $('waDropdown').classList.add('hidden');
 
       $('waPeerAvatar').src = thread.peer.avatar_url;
-      $('waPeerName').textContent = thread.peer.name;
+      $('waPeerName').textContent = thread.peer.phone_e164
+        ? `${thread.peer.name} (${thread.peer.phone_e164})`
+        : thread.peer.name;
       $('waPeerStatus').textContent = thread.peer.is_online ? 'online' : formatLastSeen(thread.peer.last_seen_at);
       $('waBlockedBar').classList.toggle('hidden', !thread.isBlocked);
       $('waComposer').classList.toggle('hidden', thread.isBlocked);

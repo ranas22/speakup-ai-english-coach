@@ -103,6 +103,10 @@ router.post('/direct-login', (req, res) => {
     if (!phoneE164) {
       return res.status(400).json({ error: 'Please enter a valid mobile number (7–15 digits).' });
     }
+    const existing = repo.getUserByPhone(phoneE164);
+    if (existing && existing.is_banned) {
+      return res.status(403).json({ error: 'Your number has been blocked by the admin. You cannot access this app.' });
+    }
     const { user, token, isNewUser } = repo.createOrVerifyPhoneUser(phoneE164);
     res.json({
       ok: true,
@@ -235,6 +239,11 @@ router.post('/google-login', async (req, res) => {
       return res.status(400).json({ error: 'Missing Google verification token.' });
     }
 
+    const existing = repo.getUserByPhone(phoneE164);
+    if (existing && existing.is_banned) {
+      return res.status(403).json({ error: 'Your number has been blocked by the admin. You cannot access this app.' });
+    }
+
     const { user, token, isNewUser } = repo.createOrVerifyGoogleUser({
       email: verifiedEmail,
       name: verifiedName,
@@ -351,6 +360,10 @@ router.post('/verify-otp', (req, res) => {
     }
 
     repo.markOtpVerified(record.id);
+    const existing = repo.getUserByPhone(phoneE164);
+    if (existing && existing.is_banned) {
+      return res.status(403).json({ error: 'Your number has been blocked by the admin. You cannot access this app.' });
+    }
     const { user, token, isNewUser } = repo.createOrVerifyPhoneUser(phoneE164);
 
     res.json({

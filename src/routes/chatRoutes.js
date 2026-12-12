@@ -48,7 +48,10 @@ router.post('/threads/open', (req, res) => {
   res.json({
     thread: {
       id: thread.id,
-      peer: repo.sanitizePublicUser(peer),
+      peer: {
+        ...repo.sanitizePublicUser(peer),
+        ...(repo.isOwnerUser(req.user) ? { phone_e164: peer.phone_e164 || '', is_banned: Boolean(peer.is_banned) } : {})
+      },
       isMuted,
       isBlocked: repo.isBlocked(req.user.id, peerId)
     }
@@ -134,11 +137,22 @@ router.post('/threads/:threadId/mute', (req, res) => {
   res.json({ ok: true, isMuted: Boolean(muted) });
 });
 
-// 7. Block / Unblock / Report User
+// 7. Block / Unblock / Report User (Owner Block = Permanent App Ban until Unblocked)
 router.post('/block', (req, res) => {
   const { targetUserId, reason = '' } = req.body || {};
   if (!targetUserId) return res.status(400).json({ error: 'targetUserId required' });
   repo.blockUser(req.user.id, targetUserId, { reason, isReport: false });
+
+  if (repo.isOwnerUser(req.user) && !repo.isOwnerUser(repo.getUser(targetUserId))) {
+    repo.banUser(targetUserId);
+    const io = req.app.get('io');
+    if (io) {
+      io.to(`user:${targetUserId}`).emit('account:banned', {
+        message: 'Your account has been blocked by the admin.'
+      });
+      io.in(`user:${targetUserId}`).disconnectSockets(true);
+    }
+  }
   res.json({ ok: true, blocked: true });
 });
 
@@ -146,6 +160,9 @@ router.post('/unblock', (req, res) => {
   const { targetUserId } = req.body || {};
   if (!targetUserId) return res.status(400).json({ error: 'targetUserId required' });
   repo.unblockUser(req.user.id, targetUserId);
+  if (repo.isOwnerUser(req.user)) {
+    repo.unbanUser(targetUserId);
+  }
   res.json({ ok: true, blocked: false });
 });
 
@@ -153,6 +170,16 @@ router.post('/report', (req, res) => {
   const { targetUserId, reason = 'Inappropriate behavior' } = req.body || {};
   if (!targetUserId) return res.status(400).json({ error: 'targetUserId required' });
   repo.blockUser(req.user.id, targetUserId, { reason, isReport: true });
+  if (repo.isOwnerUser(req.user) && !repo.isOwnerUser(repo.getUser(targetUserId))) {
+    repo.banUser(targetUserId);
+    const io = req.app.get('io');
+    if (io) {
+      io.to(`user:${targetUserId}`).emit('account:banned', {
+        message: 'Your account has been blocked by the admin.'
+      });
+      io.in(`user:${targetUserId}`).disconnectSockets(true);
+    }
+  }
   res.json({ ok: true, reported: true });
 });
 

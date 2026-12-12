@@ -32,8 +32,8 @@ function attachSocketServer(io) {
   io.use((socket, next) => {
     const token = socket.handshake.auth?.token || socket.handshake.query?.token;
     const user = repo.getUserByToken(token);
-    if (!user || !user.is_verified) {
-      return next(new Error('Unauthorized: OTP verification required.'));
+    if (!user || !user.is_verified || user.is_banned) {
+      return next(new Error('Unauthorized: Account blocked or not verified.'));
     }
     socket.user = user;
     next();
