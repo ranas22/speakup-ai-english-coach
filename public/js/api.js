@@ -69,11 +69,11 @@ export const api = {
       body: JSON.stringify({ idToken })
     }),
 
-  googleLogin: idToken =>
+  googleLogin: payload =>
     request('/api/auth/google-login', {
       method: 'POST',
       headers: buildHeaders(true),
-      body: JSON.stringify({ idToken })
+      body: JSON.stringify(payload)
     }),
 
   requestOtp: payload =>

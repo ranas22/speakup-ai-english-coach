@@ -180,16 +180,20 @@ router.post('/verify-firebase-token', async (req, res) => {
   }
 });
 
-// 0c. 100% Free 1-Tap Verified Login via Google Sign-In (Firebase Auth)
+// 0c. Combined Mobile Number + 100% Free Google Verified Login (Firebase Auth)
 router.post('/google-login', async (req, res) => {
   try {
-    const { idToken } = req.body || {};
+    const { idToken, countryCode = '+91', mobileNumber = '' } = req.body || {};
     const apiKey = process.env.FIREBASE_API_KEY;
     if (!apiKey) {
       return res.status(500).json({ error: 'Firebase is not configured on the server.' });
     }
     if (!idToken) {
       return res.status(400).json({ error: 'Missing Google sign-in token.' });
+    }
+    const phoneE164 = normalizePhone(countryCode, mobileNumber);
+    if (!phoneE164) {
+      return res.status(400).json({ error: 'Please enter a valid mobile number along with Google Sign-In.' });
     }
 
     const lookupRes = await fetch(
@@ -209,7 +213,8 @@ router.post('/google-login', async (req, res) => {
     const { user, token, isNewUser } = repo.createOrVerifyGoogleUser({
       email: fbUser.email,
       name: fbUser.displayName || '',
-      avatarUrl: fbUser.photoUrl || ''
+      avatarUrl: fbUser.photoUrl || '',
+      phoneE164
     });
 
     res.json({

@@ -275,21 +275,46 @@ function startResendCooldown(seconds) {
   }, 1000);
 }
 
-async function completeGoogleLoginWithToken(idToken) {
-  const res = await api.googleLogin(idToken);
+async function completeGoogleLoginWithToken(idToken, countryCode = null, mobileNumber = null) {
+  let cc = countryCode;
+  let mob = mobileNumber;
+  if (!mob) {
+    try {
+      const pending = JSON.parse(sessionStorage.getItem('speakup_pending_google_phone') || 'null');
+      if (pending) {
+        cc = pending.countryCode || '+91';
+        mob = pending.mobileNumber || '';
+      }
+    } catch {}
+  }
+  sessionStorage.removeItem('speakup_pending_google_phone');
+
+  if (!mob || String(mob).replace(/\D/g, '').length < 7) {
+    showToast('Pehle apna Mobile Number enter karein, phir Google se verify karein!');
+    return;
+  }
+
+  const res = await api.googleLogin({ idToken, countryCode: cc || '+91', mobileNumber: mob });
   setAuthToken(res.token);
   state.user = res.user;
   state.level = res.user.english_level || 'beginner';
   state.accent = res.user.preferred_accent || 'US';
   state.speed = Number(res.user.speaking_speed) || 1.0;
   state.dailyGoalMinutes = res.user.daily_goal_minutes || 15;
+  saveLoginCreds({
+    countryCode: cc || '+91',
+    mobileNumber: mob,
+    name: res.user.name,
+    bio: res.user.bio,
+    english_level: res.user.english_level
+  });
 
   if (res.isNewUser) {
     $('authGate').classList.remove('hidden');
     $('otpStepPhone').classList.add('hidden');
     $('otpStepProfile').classList.remove('hidden');
     const pill = document.querySelector('#otpStepProfile .verified-pill');
-    if (pill) pill.textContent = '✓ Google Account Verified';
+    if (pill) pill.textContent = '✓ Mobile + Google Verified';
     $('setupNameInput').value = res.user.name || '';
     $('setupNameInput').focus();
   } else {
@@ -298,23 +323,33 @@ async function completeGoogleLoginWithToken(idToken) {
 }
 
 async function handleGoogleSignIn() {
+  const cc = $('countryCodeSelect').value;
+  const mobile = $('mobileInput').value.replace(/\D/g, '');
+  if (mobile.length < 7) {
+    showToast('Pehle apna valid Mobile Number enter karein!');
+    $('mobileInput')?.focus();
+    return;
+  }
+
   const btn = $('googleSignInBtn');
   if (!btn) return;
   const origHtml = btn.innerHTML;
   btn.disabled = true;
-  btn.textContent = 'Signing in with Google...';
+  btn.textContent = 'Verifying with Google...';
   try {
+    sessionStorage.setItem('speakup_pending_google_phone', JSON.stringify({ countryCode: cc, mobileNumber: mobile }));
     const idToken = await signInWithGoogleFirebase();
     if (!idToken) return; // Redirect flow in progress
-    await completeGoogleLoginWithToken(idToken);
+    await completeGoogleLoginWithToken(idToken, cc, mobile);
   } catch (err) {
     const msg = String(err?.code || err?.message || '');
     if (msg.includes('popup-closed-by-user')) {
-      showToast('Google sign-in cancelled.');
+      showToast('Google verification cancelled.');
     } else if (msg.includes('disallowed_useragent') || /SpeakUpAINative/i.test(navigator.userAgent)) {
-      showToast('Android WebView mein Google popup block hota hai — neeche Mobile Number se 1-tap login karein!', 4500);
+      $('requestOtpBtn')?.classList.remove('hidden');
+      showToast('Android WebView mein Google popup block hota hai — neeche "Continue with Mobile" button use karein!', 5000);
     } else {
-      showToast(err?.message || 'Google Sign-In failed. Please try again.');
+      showToast(err?.message || 'Google verification failed. Please try again.');
     }
   } finally {
     btn.disabled = false;

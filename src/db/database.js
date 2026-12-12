@@ -249,10 +249,18 @@ const repo = {
     return { user, token, isNewUser };
   },
 
-  createOrVerifyGoogleUser({ email, name = '', avatarUrl = '' }) {
+  createOrVerifyGoogleUser({ email, name = '', avatarUrl = '', phoneE164 = '' }) {
     const cleanEmail = String(email || '').trim().toLowerCase();
+    const cleanPhone = String(phoneE164 || '').trim();
     const syntheticPhone = `google:${cleanEmail}`;
-    let user = db.prepare('SELECT * FROM Users WHERE lower(email) = ? OR phone_e164 = ?').get(cleanEmail, syntheticPhone);
+
+    // Priority 1: Match existing account by real phone number (preserves owner 7369919326 & existing chats!)
+    let user = cleanPhone ? this.getUserByPhone(cleanPhone) : null;
+    // Priority 2: Match existing account by verified Google email
+    if (!user) {
+      user = db.prepare('SELECT * FROM Users WHERE lower(email) = ? OR phone_e164 = ?').get(cleanEmail, syntheticPhone);
+    }
+
     const token = crypto.randomBytes(32).toString('hex');
     let isNewUser = false;
 
@@ -266,18 +274,19 @@ const repo = {
       db.prepare(`
         INSERT INTO Users (id, phone_e164, email, is_verified, name, avatar_url, auth_token, is_online)
         VALUES (?, ?, ?, 1, ?, ?, ?, 1)
-      `).run(id, syntheticPhone, cleanEmail, displayName, avatar, token);
+      `).run(id, cleanPhone || syntheticPhone, cleanEmail, displayName, avatar, token);
       ensureNotificationPrefs(id);
       user = this.getUser(id);
     } else {
+      const nextPhone = cleanPhone || user.phone_e164;
       const nextAvatar = user.avatar_url && user.avatar_url.startsWith('/uploads/')
         ? user.avatar_url
         : (avatarUrl && avatarUrl.startsWith('https://') ? avatarUrl : user.avatar_url);
       db.prepare(`
         UPDATE Users
-        SET is_verified = 1, email = ?, avatar_url = ?, auth_token = ?, is_online = 1, last_seen_at = datetime('now'), updated_at = datetime('now')
+        SET phone_e164 = ?, is_verified = 1, email = ?, avatar_url = ?, auth_token = ?, is_online = 1, last_seen_at = datetime('now'), updated_at = datetime('now')
         WHERE id = ?
-      `).run(cleanEmail, nextAvatar, token, user.id);
+      `).run(nextPhone, cleanEmail, nextAvatar, token, user.id);
       ensureNotificationPrefs(user.id);
       user = this.getUser(user.id);
     }
