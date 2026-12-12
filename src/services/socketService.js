@@ -71,6 +71,9 @@ function attachSocketServer(io) {
           return ack?.({ error: 'Invalid thread' });
         }
         const peerId = thread.user_a_id === userId ? thread.user_b_id : thread.user_a_id;
+        if (!repo.canUsersChat(repo.getUser(userId), repo.getUser(peerId))) {
+          return ack?.({ error: 'You can only message the app admin.' });
+        }
         if (repo.isBlocked(userId, peerId)) {
           return ack?.({ error: 'Cannot message a blocked user.' });
         }
@@ -150,6 +153,9 @@ function attachSocketServer(io) {
     // =========================================================================
     socket.on('call:initiate', ({ threadId, peerId, callType = 'audio' }, ack) => {
       if (!peerId || peerId === userId) return ack?.({ error: 'Invalid callee.' });
+      if (!repo.canUsersChat(repo.getUser(userId), repo.getUser(peerId))) {
+        return ack?.({ error: 'You can only call the app admin.' });
+      }
       if (repo.isBlocked(userId, peerId)) {
         return ack?.({ error: 'Call blocked due to privacy settings.' });
       }

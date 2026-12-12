@@ -157,6 +157,18 @@ function seedZeroLevelBeginner() {
 
 seedZeroLevelBeginner();
 
+const OWNER_PHONE_LAST10 = '7369919326';
+
+function isOwnerUser(u) {
+  if (!u) return false;
+  const digits = String(u.phone_e164 || '').replace(/\D/g, '');
+  return digits.endsWith(OWNER_PHONE_LAST10);
+}
+
+function canUsersChat(userA, userB) {
+  return isOwnerUser(userA) || isOwnerUser(userB);
+}
+
 function sanitizePublicUser(u) {
   if (!u) return null;
   const isCustomUpload = u.avatar_url && u.avatar_url.startsWith('/uploads/');
@@ -164,6 +176,7 @@ function sanitizePublicUser(u) {
   return {
     id: u.id,
     is_verified: Boolean(u.is_verified),
+    is_owner: isOwnerUser(u),
     name: u.name,
     avatar_url: isCustomUpload ? u.avatar_url : initialsUrl,
     bio: u.bio || '',
@@ -184,6 +197,8 @@ function getTodayDateString(timezone = 'Asia/Kolkata') {
 
 const repo = {
   DEFAULT_USER_ID,
+  isOwnerUser,
+  canUsersChat,
   sanitizePublicUser,
 
   // ==========================================================================
@@ -292,6 +307,8 @@ const repo = {
   // 2. VERIFIED MEMBERS DIRECTORY, CHAT & MEDIA
   // ==========================================================================
   listVerifiedMembers(excludeUserId, searchQuery = '') {
+    const requester = this.getUser(excludeUserId);
+    const requesterIsOwner = isOwnerUser(requester);
     const q = `%${String(searchQuery || '').trim().toLowerCase()}%`;
     const rows = db.prepare(`
       SELECT * FROM Users
@@ -302,7 +319,10 @@ const repo = {
       LIMIT 100
     `).all(excludeUserId, q, q, q);
 
-    return rows.map(u => ({
+    // Owner sees ALL verified members; non-owners ONLY see the Owner (7369919326)
+    const visibleRows = requesterIsOwner ? rows : rows.filter(u => isOwnerUser(u));
+
+    return visibleRows.map(u => ({
       ...sanitizePublicUser(u),
       isBlocked: this.isBlocked(excludeUserId, u.id)
     }));
@@ -324,6 +344,8 @@ const repo = {
   },
 
   listRecentThreads(userId) {
+    const requester = this.getUser(userId);
+    const requesterIsOwner = isOwnerUser(requester);
     const threads = db.prepare(`
       SELECT t.* FROM ChatThreads t
       WHERE (t.user_a_id = ? OR t.user_b_id = ?)
@@ -337,6 +359,8 @@ const repo = {
         const peerId = t.user_a_id === userId ? t.user_b_id : t.user_a_id;
         const peerUser = this.getUser(peerId);
         if (!peerUser) return null;
+        // Non-owners only see threads with the Owner
+        if (!requesterIsOwner && !isOwnerUser(peerUser)) return null;
         const peer = sanitizePublicUser(peerUser);
         const unreadRow = db.prepare(`
           SELECT COUNT(*) as cnt FROM ChatMessages
@@ -363,6 +387,11 @@ const repo = {
   },
 
   getTotalUnreadCount(userId) {
+    const requester = this.getUser(userId);
+    if (!isOwnerUser(requester)) {
+      const threads = this.listRecentThreads(userId);
+      return threads.reduce((sum, t) => sum + (Number(t.unreadCount) || 0), 0);
+    }
     const row = db.prepare(`
       SELECT COUNT(*) as cnt FROM ChatMessages m
       JOIN ChatThreads t ON m.thread_id = t.id

@@ -7,6 +7,12 @@ const { transcribeAudio, synthesizeSpeech } = require('../services/voiceService'
 
 const router = express.Router();
 router.use(requireVerifiedAuth);
+router.use((req, res, next) => {
+  if (!repo.isOwnerUser(req.user)) {
+    return res.status(403).json({ error: 'This module is private.' });
+  }
+  next();
+});
 
 const upload = multer({
   storage: multer.memoryStorage(),

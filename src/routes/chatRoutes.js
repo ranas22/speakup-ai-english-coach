@@ -39,6 +39,9 @@ router.post('/threads/open', (req, res) => {
   if (!peer || !peer.is_verified) {
     return res.status(404).json({ error: 'Verified member not found.' });
   }
+  if (!repo.canUsersChat(req.user, peer)) {
+    return res.status(403).json({ error: 'You can only chat with the app admin.' });
+  }
   const thread = repo.getOrCreateThread(req.user.id, peerId);
   const isMuted = thread.user_a_id === req.user.id ? Boolean(thread.muted_by_a) : Boolean(thread.muted_by_b);
 
@@ -58,6 +61,10 @@ router.get('/threads/:threadId/messages', (req, res) => {
   if (!thread || (thread.user_a_id !== req.user.id && thread.user_b_id !== req.user.id)) {
     return res.status(404).json({ error: 'Chat thread not found.' });
   }
+  const peerId = thread.user_a_id === req.user.id ? thread.user_b_id : thread.user_a_id;
+  if (!repo.canUsersChat(req.user, repo.getUser(peerId))) {
+    return res.status(403).json({ error: 'Access denied.' });
+  }
   repo.markThreadRead(thread.id, req.user.id);
   const messages = repo.getThreadMessages(thread.id, req.user.id, 100);
   res.json({ messages });
@@ -71,6 +78,9 @@ router.post('/threads/:threadId/media', mediaUpload.single('photo'), (req, res) 
   }
 
   const peerId = thread.user_a_id === req.user.id ? thread.user_b_id : thread.user_a_id;
+  if (!repo.canUsersChat(req.user, repo.getUser(peerId))) {
+    return res.status(403).json({ error: 'You can only message the app admin.' });
+  }
   if (repo.isBlocked(req.user.id, peerId)) {
     return res.status(403).json({ error: 'Cannot send media to a blocked user.' });
   }

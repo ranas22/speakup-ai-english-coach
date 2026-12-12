@@ -418,6 +418,9 @@ function renderProfileCard() {
   $('profileDisplayName').textContent = state.user.name || 'Member';
   $('profileLevelBadge').textContent = state.user.english_level || 'beginner';
   $('profileBioText').textContent = state.user.bio || 'Practicing spoken English daily!';
+  // Show .NET Core & MVC Interview card strictly to owner (7369919326)
+  const dnSec = $('dotnetInterviewSection');
+  if (dnSec) dnSec.classList.toggle('hidden', !state.user.is_owner);
 }
 
 // ============================================================================
@@ -979,7 +982,8 @@ async function bootstrap() {
           id: 'cached',
           name: saved.name || 'Member',
           bio: saved.bio || '',
-          english_level: saved.english_level || 'beginner'
+          english_level: saved.english_level || 'beginner',
+          is_owner: String(saved.mobileNumber || '').replace(/\D/g, '').endsWith('7369919326')
         };
         await unlockAuthenticatedApp();
         return;
