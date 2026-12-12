@@ -1,6 +1,13 @@
 import { api, getAuthToken, setAuthToken } from './api.js';
 import { playLoudBase64Mp3 } from './loudAudio.js';
-import { initFirebasePhoneAuth, isFirebasePhoneReady, sendFirebaseSmsOtp, confirmFirebaseSmsOtp } from './firebaseAuth.js';
+import {
+  initFirebasePhoneAuth,
+  isFirebasePhoneReady,
+  sendFirebaseSmsOtp,
+  confirmFirebaseSmsOtp,
+  signInWithGoogleFirebase,
+  checkGoogleRedirectResult
+} from './firebaseAuth.js';
 import { VoiceAudioEngine } from './audioEngine.js';
 import { createNotificationsController } from './notificationsUI.js';
 import { createChatController } from './chatUI.js';
@@ -266,6 +273,53 @@ function startResendCooldown(seconds) {
       $('resendCountdown').textContent = `Resend available in ${left}s`;
     }
   }, 1000);
+}
+
+async function completeGoogleLoginWithToken(idToken) {
+  const res = await api.googleLogin(idToken);
+  setAuthToken(res.token);
+  state.user = res.user;
+  state.level = res.user.english_level || 'beginner';
+  state.accent = res.user.preferred_accent || 'US';
+  state.speed = Number(res.user.speaking_speed) || 1.0;
+  state.dailyGoalMinutes = res.user.daily_goal_minutes || 15;
+
+  if (res.isNewUser) {
+    $('authGate').classList.remove('hidden');
+    $('otpStepPhone').classList.add('hidden');
+    $('otpStepProfile').classList.remove('hidden');
+    const pill = document.querySelector('#otpStepProfile .verified-pill');
+    if (pill) pill.textContent = '✓ Google Account Verified';
+    $('setupNameInput').value = res.user.name || '';
+    $('setupNameInput').focus();
+  } else {
+    await unlockAuthenticatedApp();
+  }
+}
+
+async function handleGoogleSignIn() {
+  const btn = $('googleSignInBtn');
+  if (!btn) return;
+  const origHtml = btn.innerHTML;
+  btn.disabled = true;
+  btn.textContent = 'Signing in with Google...';
+  try {
+    const idToken = await signInWithGoogleFirebase();
+    if (!idToken) return; // Redirect flow in progress
+    await completeGoogleLoginWithToken(idToken);
+  } catch (err) {
+    const msg = String(err?.code || err?.message || '');
+    if (msg.includes('popup-closed-by-user')) {
+      showToast('Google sign-in cancelled.');
+    } else if (msg.includes('disallowed_useragent') || /SpeakUpAINative/i.test(navigator.userAgent)) {
+      showToast('Android WebView mein Google popup block hota hai — neeche Mobile Number se 1-tap login karein!', 4500);
+    } else {
+      showToast(err?.message || 'Google Sign-In failed. Please try again.');
+    }
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = origHtml;
+  }
 }
 
 async function handleRequestOtp() {
@@ -752,7 +806,8 @@ function bindEvents() {
   $('installPwaBtn').onclick = triggerPwaInstall;
   $('installPwaAuthBtn').onclick = triggerPwaInstall;
 
-  // OTP Auth Events
+  // OTP & Google Sign-In Auth Events
+  $('googleSignInBtn')?.addEventListener('click', handleGoogleSignIn);
   $('requestOtpBtn').onclick = handleRequestOtp;
   $('resendOtpBtn').onclick = handleRequestOtp;
   $('verifyOtpBtn').onclick = handleVerifyOtp;
@@ -956,6 +1011,11 @@ async function bootstrap() {
     const fb = await api.getFirebaseConfig();
     if (fb.enabled && fb.config) {
       await initFirebasePhoneAuth(fb.config);
+      const redirectToken = await checkGoogleRedirectResult();
+      if (redirectToken) {
+        await completeGoogleLoginWithToken(redirectToken);
+        return;
+      }
     }
   } catch {}
 

@@ -1433,3 +1433,41 @@ body.dark-theme .dn-mock-bar {
 .dn-hiring-banner.selected { background: linear-gradient(135deg, #16a34a, #059669); }
 .dn-hiring-banner.hold { background: linear-gradient(135deg, #d97706, #ea580c); }
 .dn-hiring-banner.prep { background: linear-gradient(135deg, #dc2626, #be123c); }
+
+/* 1-Tap Google Sign-In Button */
+.btn-google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 48px;
+  border-radius: 14px;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
+  font-weight: 700;
+  font-size: 14.5px;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+.btn-google:active { transform: scale(0.985); }
+.btn-google:disabled { opacity: 0.65; cursor: not-allowed; }
+body.dark-theme .btn-google { background: #1e293b; color: #f8fafc; border-color: #475569; }
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  text-align: center;
+  margin: 14px 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  border-bottom: 1px solid var(--border);
+}
+.auth-divider span { padding: 0 10px; }

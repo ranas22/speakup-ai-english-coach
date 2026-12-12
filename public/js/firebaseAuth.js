@@ -54,3 +54,32 @@ export async function confirmFirebaseSmsOtp(sixDigitCode) {
   const idToken = await credential.user.getIdToken();
   return idToken;
 }
+
+export async function signInWithGoogleFirebase() {
+  if (!isFirebasePhoneReady()) {
+    throw new Error('Google Sign-In is initializing — please tap again in a second.');
+  }
+  const provider = new authMod.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  try {
+    const result = await authMod.signInWithPopup(firebaseAuth, provider);
+    return await result.user.getIdToken();
+  } catch (err) {
+    if (err?.code === 'auth/popup-blocked' || err?.code === 'auth/operation-not-supported-in-this-environment') {
+      await authMod.signInWithRedirect(firebaseAuth, provider);
+      return null; // Page will redirect and complete via checkGoogleRedirectResult
+    }
+    throw err;
+  }
+}
+
+export async function checkGoogleRedirectResult() {
+  if (!isFirebasePhoneReady()) return null;
+  try {
+    const result = await authMod.getRedirectResult(firebaseAuth);
+    if (result && result.user) {
+      return await result.user.getIdToken();
+    }
+  } catch {}
+  return null;
+}

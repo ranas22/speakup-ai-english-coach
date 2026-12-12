@@ -180,6 +180,56 @@ router.post('/verify-firebase-token', async (req, res) => {
   }
 });
 
+// 0c. 100% Free 1-Tap Verified Login via Google Sign-In (Firebase Auth)
+router.post('/google-login', async (req, res) => {
+  try {
+    const { idToken } = req.body || {};
+    const apiKey = process.env.FIREBASE_API_KEY;
+    if (!apiKey) {
+      return res.status(500).json({ error: 'Firebase is not configured on the server.' });
+    }
+    if (!idToken) {
+      return res.status(400).json({ error: 'Missing Google sign-in token.' });
+    }
+
+    const lookupRes = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken })
+      }
+    );
+    const lookupData = await lookupRes.json();
+    const fbUser = lookupData?.users?.[0];
+    if (!lookupRes.ok || !fbUser || !fbUser.email) {
+      return res.status(401).json({ error: 'Invalid or expired Google sign-in token.' });
+    }
+
+    const { user, token, isNewUser } = repo.createOrVerifyGoogleUser({
+      email: fbUser.email,
+      name: fbUser.displayName || '',
+      avatarUrl: fbUser.photoUrl || ''
+    });
+
+    res.json({
+      ok: true,
+      token,
+      isNewUser,
+      user: {
+        ...repo.sanitizePublicUser(user),
+        preferred_accent: user.preferred_accent,
+        speaking_speed: user.speaking_speed,
+        daily_goal_minutes: user.daily_goal_minutes,
+        timezone: user.timezone
+      }
+    });
+  } catch (err) {
+    console.error('POST /api/auth/google-login error:', err);
+    res.status(500).json({ error: 'Google Sign-In failed. Please try again.' });
+  }
+});
+
 // 1. Request OTP
 router.post('/request-otp', async (req, res) => {
   try {

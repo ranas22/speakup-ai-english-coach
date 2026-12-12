@@ -28,6 +28,9 @@ try {
   db.exec('ALTER TABLE Users ADD COLUMN fcm_token TEXT;');
 } catch {}
 try {
+  db.exec('ALTER TABLE Users ADD COLUMN email TEXT;');
+} catch {}
+try {
   db.exec("ALTER TABLE DotnetInterviewHistory ADD COLUMN code_snippet TEXT DEFAULT '';");
 } catch {}
 try {
@@ -171,14 +174,15 @@ function canUsersChat(userA, userB) {
 
 function sanitizePublicUser(u) {
   if (!u) return null;
-  const isCustomUpload = u.avatar_url && u.avatar_url.startsWith('/uploads/');
+  const isCustomAvatar = u.avatar_url && (u.avatar_url.startsWith('/uploads/') || u.avatar_url.startsWith('https://lh3.googleusercontent.com/'));
   const initialsUrl = `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(u.name || 'User')}&backgroundType=gradientLinear&fontWeight=700`;
   return {
     id: u.id,
     is_verified: Boolean(u.is_verified),
     is_owner: isOwnerUser(u),
     name: u.name,
-    avatar_url: isCustomUpload ? u.avatar_url : initialsUrl,
+    email: u.email || '',
+    avatar_url: isCustomAvatar ? u.avatar_url : initialsUrl,
     bio: u.bio || '',
     english_level: u.english_level || 'beginner',
     voice_id: u.voice_id || 'nova',
@@ -239,6 +243,41 @@ const repo = {
         SET is_verified = 1, auth_token = ?, is_online = 1, last_seen_at = datetime('now'), updated_at = datetime('now')
         WHERE id = ?
       `).run(token, user.id);
+      ensureNotificationPrefs(user.id);
+      user = this.getUser(user.id);
+    }
+    return { user, token, isNewUser };
+  },
+
+  createOrVerifyGoogleUser({ email, name = '', avatarUrl = '' }) {
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const syntheticPhone = `google:${cleanEmail}`;
+    let user = db.prepare('SELECT * FROM Users WHERE lower(email) = ? OR phone_e164 = ?').get(cleanEmail, syntheticPhone);
+    const token = crypto.randomBytes(32).toString('hex');
+    let isNewUser = false;
+
+    if (!user) {
+      isNewUser = true;
+      const id = crypto.randomUUID();
+      const displayName = String(name || cleanEmail.split('@')[0] || 'Learner').trim().slice(0, 40);
+      const avatar = avatarUrl && avatarUrl.startsWith('https://')
+        ? avatarUrl
+        : `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(displayName)}&backgroundType=gradientLinear&fontWeight=700`;
+      db.prepare(`
+        INSERT INTO Users (id, phone_e164, email, is_verified, name, avatar_url, auth_token, is_online)
+        VALUES (?, ?, ?, 1, ?, ?, ?, 1)
+      `).run(id, syntheticPhone, cleanEmail, displayName, avatar, token);
+      ensureNotificationPrefs(id);
+      user = this.getUser(id);
+    } else {
+      const nextAvatar = user.avatar_url && user.avatar_url.startsWith('/uploads/')
+        ? user.avatar_url
+        : (avatarUrl && avatarUrl.startsWith('https://') ? avatarUrl : user.avatar_url);
+      db.prepare(`
+        UPDATE Users
+        SET is_verified = 1, email = ?, avatar_url = ?, auth_token = ?, is_online = 1, last_seen_at = datetime('now'), updated_at = datetime('now')
+        WHERE id = ?
+      `).run(cleanEmail, nextAvatar, token, user.id);
       ensureNotificationPrefs(user.id);
       user = this.getUser(user.id);
     }
@@ -1164,7 +1203,7 @@ const repo = {
 
 // Automatically sync to Firebase Cloud whenever any write method on repo is called
 const WRITE_METHODS = new Set([
-  'createOrVerifyPhoneUser', 'updateUser', 'getOrCreateThread', 'toggleMuteThread',
+  'createOrVerifyPhoneUser', 'createOrVerifyGoogleUser', 'updateUser', 'getOrCreateThread', 'toggleMuteThread',
   'addChatMessage', 'markThreadRead', 'markMessageDelivered', 'toggleMessageReaction',
   'deleteMessage', 'blockUser', 'unblockUser', 'createCallLog', 'updateCallLog',
   'updateNotificationPrefs', 'createNotificationLog', 'markNotificationCompleted',
