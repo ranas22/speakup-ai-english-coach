@@ -61,16 +61,8 @@ export async function signInWithGoogleFirebase() {
   }
   const provider = new authMod.GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
-  try {
-    const result = await authMod.signInWithPopup(firebaseAuth, provider);
-    return await result.user.getIdToken();
-  } catch (err) {
-    if (err?.code === 'auth/popup-blocked' || err?.code === 'auth/operation-not-supported-in-this-environment') {
-      await authMod.signInWithRedirect(firebaseAuth, provider);
-      return null; // Page will redirect and complete via checkGoogleRedirectResult
-    }
-    throw err;
-  }
+  const result = await authMod.signInWithPopup(firebaseAuth, provider);
+  return await result.user.getIdToken();
 }
 
 export async function checkGoogleRedirectResult() {

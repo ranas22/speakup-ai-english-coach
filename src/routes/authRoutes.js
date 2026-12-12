@@ -122,15 +122,19 @@ router.post('/direct-login', (req, res) => {
   }
 });
 
-// 0. Public Firebase Web Config (for real SIM SMS via Firebase Phone Auth)
+const DEFAULT_GOOGLE_WEB_CLIENT_ID = '632481154532-jt9v2b38l4je3g9vd91f1b707r2i9lsb.apps.googleusercontent.com';
+
+// 0. Public Firebase Web Config + Google Identity Services Client ID
 router.get('/firebase-config', (req, res) => {
   const apiKey = process.env.FIREBASE_API_KEY || '';
   const authDomain = process.env.FIREBASE_AUTH_DOMAIN || '';
   const projectId = process.env.FIREBASE_PROJECT_ID || '';
   const appId = process.env.FIREBASE_APP_ID || '';
+  const googleClientId = process.env.GOOGLE_CLIENT_ID || DEFAULT_GOOGLE_WEB_CLIENT_ID;
   const enabled = Boolean(apiKey && authDomain && projectId);
   res.json({
     enabled,
+    googleClientId,
     config: enabled ? { apiKey, authDomain, projectId, appId } : null
   });
 });
@@ -180,40 +184,61 @@ router.post('/verify-firebase-token', async (req, res) => {
   }
 });
 
-// 0c. Combined Mobile Number + 100% Free Google Verified Login (Firebase Auth)
+// 0c. Combined Mobile Number + 100% Free Google Verified Login (GIS JWT or Firebase ID Token)
 router.post('/google-login', async (req, res) => {
   try {
-    const { idToken, countryCode = '+91', mobileNumber = '' } = req.body || {};
-    const apiKey = process.env.FIREBASE_API_KEY;
-    if (!apiKey) {
-      return res.status(500).json({ error: 'Firebase is not configured on the server.' });
-    }
-    if (!idToken) {
-      return res.status(400).json({ error: 'Missing Google sign-in token.' });
-    }
+    const { googleCredential = '', idToken = '', countryCode = '+91', mobileNumber = '' } = req.body || {};
     const phoneE164 = normalizePhone(countryCode, mobileNumber);
     if (!phoneE164) {
       return res.status(400).json({ error: 'Please enter a valid mobile number along with Google Sign-In.' });
     }
 
-    const lookupRes = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idToken })
+    let verifiedEmail = '';
+    let verifiedName = '';
+    let verifiedPhoto = '';
+
+    if (googleCredential) {
+      // Official Google Identity Services (GIS) ID Token verification (no firebaseapp.com redirect needed!)
+      const expectedAud = process.env.GOOGLE_CLIENT_ID || DEFAULT_GOOGLE_WEB_CLIENT_ID;
+      const infoRes = await fetch(
+        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(googleCredential)}`
+      );
+      const info = await infoRes.json().catch(() => ({}));
+      if (!infoRes.ok || !info.email || info.aud !== expectedAud) {
+        return res.status(401).json({ error: 'Invalid or expired Google verification token. Please tap Google Sign-In again.' });
       }
-    );
-    const lookupData = await lookupRes.json();
-    const fbUser = lookupData?.users?.[0];
-    if (!lookupRes.ok || !fbUser || !fbUser.email) {
-      return res.status(401).json({ error: 'Invalid or expired Google sign-in token.' });
+      verifiedEmail = info.email;
+      verifiedName = info.name || info.given_name || '';
+      verifiedPhoto = info.picture || '';
+    } else if (idToken) {
+      const apiKey = process.env.FIREBASE_API_KEY;
+      if (!apiKey) {
+        return res.status(500).json({ error: 'Firebase is not configured on the server.' });
+      }
+      const lookupRes = await fetch(
+        `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idToken })
+        }
+      );
+      const lookupData = await lookupRes.json();
+      const fbUser = lookupData?.users?.[0];
+      if (!lookupRes.ok || !fbUser || !fbUser.email) {
+        return res.status(401).json({ error: 'Invalid or expired Google sign-in token.' });
+      }
+      verifiedEmail = fbUser.email;
+      verifiedName = fbUser.displayName || '';
+      verifiedPhoto = fbUser.photoUrl || '';
+    } else {
+      return res.status(400).json({ error: 'Missing Google verification token.' });
     }
 
     const { user, token, isNewUser } = repo.createOrVerifyGoogleUser({
-      email: fbUser.email,
-      name: fbUser.displayName || '',
-      avatarUrl: fbUser.photoUrl || '',
+      email: verifiedEmail,
+      name: verifiedName,
+      avatarUrl: verifiedPhoto,
       phoneE164
     });
 
