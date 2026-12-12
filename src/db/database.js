@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
-const { restoreFromCloud, backupToCloudNow, scheduleCloudBackup } = require('./cloudSync');
+const { restoreFromCloud, backupToCloudNow, scheduleCloudBackup, purgeUserFromCloudChats } = require('./cloudSync');
 const { MODULES_SEED } = require('./lessonSeed');
 const {
   WORD_BLOCKS_SEED,
@@ -234,6 +234,43 @@ const repo = {
       SET is_banned = 0, updated_at = datetime('now')
       WHERE id = ?
     `).run(userId);
+  },
+
+  deleteUserAccount(userId) {
+    const target = this.getUser(userId);
+    if (!target || isOwnerUser(target)) return { deleted: false, threadIds: [], messageIds: [] };
+
+    const threads = db.prepare('SELECT id FROM ChatThreads WHERE user_a_id = ? OR user_b_id = ?').all(userId, userId);
+    const threadIds = threads.map(t => t.id);
+    const messageIds = [];
+    for (const tid of threadIds) {
+      const msgs = db.prepare('SELECT id FROM ChatMessages WHERE thread_id = ?').all(tid);
+      for (const m of msgs) messageIds.push(m.id);
+    }
+
+    db.exec('PRAGMA foreign_keys = OFF;');
+    for (const tid of threadIds) {
+      db.prepare('DELETE FROM MediaAttachments WHERE message_id IN (SELECT id FROM ChatMessages WHERE thread_id = ?)').run(tid);
+      db.prepare('DELETE FROM ChatMessages WHERE thread_id = ?').run(tid);
+      db.prepare('DELETE FROM CallLogs WHERE thread_id = ?').run(tid);
+      db.prepare('DELETE FROM ChatThreads WHERE id = ?').run(tid);
+    }
+    db.prepare('DELETE FROM ChatMessages WHERE sender_id = ?').run(userId);
+    db.prepare('DELETE FROM CallLogs WHERE caller_id = ? OR callee_id = ?').run(userId, userId);
+    db.prepare('DELETE FROM BlockedUsers WHERE blocker_id = ? OR blocked_id = ?').run(userId, userId);
+    db.prepare('DELETE FROM NotificationPreferences WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM Sessions WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM MistakeLogs WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM VocabularyBank WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM DailyStreaks WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM UserLessonProgress WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM BeginnerProgress WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM DotnetInterviewHistory WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM Users WHERE id = ?').run(userId);
+    db.exec('PRAGMA foreign_keys = ON;');
+
+    purgeUserFromCloudChats(threadIds, messageIds);
+    return { deleted: true, threadIds, messageIds };
   },
 
   getUserByPhone(phoneE164) {
@@ -1237,7 +1274,7 @@ const repo = {
 const WRITE_METHODS = new Set([
   'createOrVerifyPhoneUser', 'createOrVerifyGoogleUser', 'updateUser', 'getOrCreateThread', 'toggleMuteThread',
   'addChatMessage', 'markThreadRead', 'markMessageDelivered', 'toggleMessageReaction',
-  'deleteMessage', 'blockUser', 'unblockUser', 'banUser', 'unbanUser', 'createCallLog', 'updateCallLog',
+  'deleteMessage', 'blockUser', 'unblockUser', 'banUser', 'unbanUser', 'deleteUserAccount', 'createCallLog', 'updateCallLog',
   'updateNotificationPrefs', 'createNotificationLog', 'markNotificationCompleted',
   'createSession', 'completeSession', 'addTranscript', 'updateTranscriptCorrection',
   'logMistake', 'markMistakeMastered', 'addVocabulary', 'recordDailyActivity',

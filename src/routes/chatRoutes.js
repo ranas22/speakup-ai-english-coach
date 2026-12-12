@@ -183,4 +183,31 @@ router.post('/report', (req, res) => {
   res.json({ ok: true, reported: true });
 });
 
+// 8. Owner-Only: Permanently Delete a User Account + Chats (SQLite + Firebase Cloud)
+router.post('/delete-account', (req, res) => {
+  if (!repo.isOwnerUser(req.user)) {
+    return res.status(403).json({ error: 'Only the admin can delete user accounts.' });
+  }
+  const { targetUserId } = req.body || {};
+  if (!targetUserId || targetUserId === req.user.id) {
+    return res.status(400).json({ error: 'Valid targetUserId required.' });
+  }
+  const target = repo.getUser(targetUserId);
+  if (!target) return res.status(404).json({ error: 'User not found.' });
+  if (repo.isOwnerUser(target)) {
+    return res.status(400).json({ error: 'Cannot delete admin account.' });
+  }
+
+  const io = req.app.get('io');
+  if (io) {
+    io.to(`user:${targetUserId}`).emit('account:banned', {
+      message: 'Your account has been deleted by the admin.'
+    });
+    io.in(`user:${targetUserId}`).disconnectSockets(true);
+  }
+
+  const result = repo.deleteUserAccount(targetUserId);
+  res.json({ ok: true, deleted: Boolean(result.deleted) });
+});
+
 module.exports = router;

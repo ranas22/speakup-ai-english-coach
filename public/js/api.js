@@ -147,6 +147,12 @@ export const api = {
       headers: buildHeaders(true),
       body: JSON.stringify({ targetUserId, reason })
     }),
+  deleteUserAccount: targetUserId =>
+    request('/api/chat/delete-account', {
+      method: 'POST',
+      headers: buildHeaders(true),
+      body: JSON.stringify({ targetUserId })
+    }),
 
   // AI Voice Sessions
   startSession: payload =>

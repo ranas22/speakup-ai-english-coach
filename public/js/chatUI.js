@@ -361,6 +361,8 @@ export function createChatController({ showToast, switchView, getCurrentUser }) 
       $('waPeerStatus').textContent = thread.peer.is_online ? 'online' : formatLastSeen(thread.peer.last_seen_at);
       $('waBlockedBar').classList.toggle('hidden', !thread.isBlocked);
       $('waComposer').classList.toggle('hidden', thread.isBlocked);
+      const isOwner = Boolean(getCurrentUser()?.is_owner);
+      $('waDeleteUserBtn')?.classList.toggle('hidden', !isOwner);
 
       switchView('chat-thread');
 
@@ -641,6 +643,26 @@ export function createChatController({ showToast, switchView, getCurrentUser }) 
       $('waDropdown').classList.add('hidden');
       showToast('Member reported & blocked for your safety.');
     };
+
+    $('waDeleteUserBtn')?.addEventListener('click', async () => {
+      if (!activeThread) return;
+      const peerName = activeThread.peer.name || 'this user';
+      const peerPhone = activeThread.peer.phone_e164 ? ` (${activeThread.peer.phone_e164})` : '';
+      const ok = window.confirm(`Permanently delete ${peerName}${peerPhone}?\nUnka account aur saari chats delete ho jayengi.`);
+      if (!ok) return;
+      try {
+        await api.deleteUserAccount(activeThread.peer.id);
+        $('waDropdown').classList.add('hidden');
+        activeThread = null;
+        localStorage.removeItem('speakup_recent_chats_cache');
+        switchView('chat');
+        await loadRecentChats();
+        await loadMembersDirectory($('memberSearchInput')?.value || '');
+        showToast(`🗑️ ${peerName} ka account permanently delete ho gaya!`);
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
 
     // Direct Free P2P Audio & Video Call Triggers
     $('waAudioCallBtn').onclick = () => {

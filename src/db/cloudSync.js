@@ -187,8 +187,22 @@ function scheduleCloudBackup(db) {
   }, 1500);
 }
 
+async function purgeUserFromCloudChats(threadIds = [], messageIds = []) {
+  const baseUrl = getDbBaseUrl();
+  if (!baseUrl) return;
+  try {
+    for (const tid of threadIds) {
+      await fetch(`${baseUrl}/speakup_chats/threads/${encodeURIComponent(tid)}.json`, { method: 'DELETE' }).catch(() => {});
+    }
+    for (const mid of messageIds) {
+      await fetch(`${baseUrl}/speakup_chats/messages/${encodeURIComponent(mid)}.json`, { method: 'DELETE' }).catch(() => {});
+    }
+  } catch {}
+}
+
 module.exports = {
   restoreFromCloud,
   backupToCloudNow,
-  scheduleCloudBackup
+  scheduleCloudBackup,
+  purgeUserFromCloudChats
 };
